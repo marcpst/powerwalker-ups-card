@@ -7,7 +7,7 @@
 "use strict";
 
 const CARD_TYPE = "powerwalker-ups-card";
-const CARD_VERSION = "3.0.0";
+const CARD_VERSION = "3.1.0";
 const UNKNOWN_VALUE = "—";
 const OFFICIAL_MODEL = "PowerWalker VFI 1500 ICT IoT";
 const COMMERCIAL_MODEL_NAMES = Object.freeze({ "RT 1.5K": OFFICIAL_MODEL });
@@ -478,6 +478,7 @@ const MAPPING_GROUPS = Object.freeze([
 /* Single translation table. Every key carries both Polish and English. */
 const STRINGS = {
   cardTitle: { pl: "PowerWalker UPS", en: "PowerWalker UPS" },
+  "action.run_battery_test": { pl: "Uruchom test baterii", en: "Run battery test" },
   "section.main": { pl: "Status główny", en: "Main status" },
   "section.electrical": { pl: "Parametry elektryczne", en: "Electrical parameters" },
   "section.battery": { pl: "Szczegóły baterii", en: "Battery details" },
@@ -493,6 +494,7 @@ const STRINGS = {
   "label.battery_short": { pl: "Bateria", en: "Battery" },
   "label.battery_status": { pl: "Stan baterii", en: "Battery status" },
   "label.battery_test_result": { pl: "Wynik testu baterii", en: "Battery test result" },
+  "label.battery_test_result_tile": { pl: "Test baterii", en: "Battery test" },
   "label.battery_runtime": { pl: "Czas podtrzymania", en: "Runtime" },
   "label.battery_voltage_positive": { pl: "Napięcie baterii (+)", en: "Battery voltage +" },
   "label.battery_voltage_negative": { pl: "Napięcie baterii (−)", en: "Battery voltage −" },
@@ -1582,6 +1584,9 @@ function computeViewModel(hass, config, lang) {
   const coreRoles = ["mode", "battery_level", "battery_runtime", "output_load_r"];
   const existingCore = coreRoles.filter((role) => roleData[role].status !== "missing");
   const availableCore = existingCore.filter((role) => roleData[role].available);
+  const healthyOwnCore = deviceSelection.selected
+    ? availableCore.filter((role) => deviceSelection.selected.entities[role] === roleData[role].entityId)
+    : [];
   const commError = !noEntities && existingCore.length > 0 && availableCore.length === 0;
   const commWarningRole = roleData.warning_communication_lost;
   const commWarningActive = Boolean(
@@ -1604,9 +1609,9 @@ function computeViewModel(hass, config, lang) {
   if (!noEntities) {
     if (deviceUnavailable) {
       connection = { label: t(lang, "conn.lost"), tone: "danger", icon: "mdi:lan-disconnect" };
-    } else if (availableCore.length > 0 && deviceSelection.selected) {
-      // Connected requires a selected device from this card's own integration;
-      // manually mapped third-party states alone never assert UPS connectivity.
+    } else if (healthyOwnCore.length > 0) {
+      // Green requires a currently available reading mapped to the selected own device;
+      // third-party overrides never assert UPS connectivity.
       connection = { label: t(lang, "conn.connected"), tone: "ok", icon: "mdi:lan-connect" };
     }
   }
@@ -1662,9 +1667,13 @@ function computeViewModel(hass, config, lang) {
     statusLabel = t(lang, "status.unavailable");
     statusHelper = t(lang, "status.desc_unavailable");
   }
-  const workTone = roleData.mode.available
-    ? (modeState === "line" ? "ok" : (modeState === "battery" ? "danger" : "neutral"))
-    : "neutral";
+  const modeFromOwnDevice = Boolean(
+    deviceSelection.selected && deviceSelection.selected.entities.mode === roleData.mode.entityId
+  );
+  const lineConfirmed = !deviceUnavailable && modeFromOwnDevice && roleData.mode.available && modeState === "line";
+  const workTone = lineConfirmed
+    ? "ok"
+    : (roleData.mode.available ? (modeState === "battery" ? "danger" : "neutral") : "neutral");
   const workMode = { label: statusLabel, tone: workTone, state: roleData.mode.available ? modeState : "" };
 
   const activeWarningSet = new Set(
@@ -2032,6 +2041,8 @@ const STYLES = `
   --pw-on-shadow: var(--halcyon-on-shadow, var(--halcyon-tile-shadow, none));
   --pw-accent: var(--halcyon-accent, var(--primary-color, var(--accent-color, var(--pw-text))));
   --pw-accent-text: var(--halcyon-accent-text, var(--pw-accent));
+  /* Deliberate green exception: only verified connection and confirmed line mode use this dot. */
+  --pw-live-dot: var(--success-color, #2e7d32);
   --pw-focus: var(--pw-accent-text);
   /* Native Halcyon sheen: defined by the active theme only while gradients are ON. */
   --pw-sheen: var(--hx-g, none);
@@ -2088,14 +2099,35 @@ ha-card.pw-card {
 /* Header: title box and status top row mirrored from WANAS Adaptive (card-header / top-row) */
 .pw-header {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-wrap: nowrap;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px 12px;
   min-width: 0;
   min-height: 48px;
   margin: 0 0 12px;
 }
+.pw-battery-test-action {
+  appearance: none;
+  box-sizing: border-box;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pw-circle);
+  background: var(--pw-surface-2);
+  box-shadow: var(--pw-well-shadow, var(--pw-tile-shadow));
+  color: var(--pw-muted);
+  cursor: not-allowed;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+.pw-battery-test-action:not(:disabled) { color: var(--pw-accent-text); cursor: pointer; }
+.pw-battery-test-action:not(:disabled):hover { background: var(--pw-surface-3); box-shadow: var(--pw-well-shadow); }
+.pw-battery-test-action:not(:disabled):active { background: var(--pw-surface-accent); transform: scale(0.96); }
+.pw-battery-test-action:disabled { opacity: 0.58; }
 .pw-title {
   margin: 0;
   min-width: 0;
@@ -2152,7 +2184,7 @@ ha-card.pw-card {
   background: var(--pw-muted);
 }
 .pw-connection[data-tone="ok"] .pw-pill-dot,
-.pw-work-status[data-tone="ok"] .pw-pill-dot,
+.pw-work-status[data-tone="ok"] .pw-pill-dot { background: var(--pw-live-dot); }
 .pw-connection[data-tone="danger"] .pw-pill-dot,
 .pw-work-status[data-tone="danger"] .pw-pill-dot { background: var(--pw-accent-text); }
 .pw-connection[data-tone="danger"] { color: var(--pw-text-strong); }
@@ -2668,7 +2700,7 @@ ha-card.pw-card {
 .pw-test-result-tile[data-test-tone="ok"] .pw-icon-well,
 .pw-test-result-tile[data-test-tone="danger"] .pw-icon-well {
   color: var(--pw-test-ink);
-  background: transparent;
+  background: color-mix(in srgb, var(--pw-test-ink) 16%, transparent);
   box-shadow: none;
 }
 .pw-test-result-tile[data-test-tone="ok"]:hover:not(:disabled),
@@ -2718,6 +2750,11 @@ ha-card.pw-card {
   }
   .pw-gauge-tick { stroke: CanvasText !important; }
   .pw-gauge-tick.is-on { stroke: Highlight !important; }
+  .pw-battery-test-action { border: 1px solid CanvasText; background: Canvas; box-shadow: none; color: CanvasText; opacity: 1; }
+  .pw-battery-test-action .pw-icon { color: CanvasText; }
+  .pw-test-result-tile .pw-icon-well { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
+  .pw-connection[data-tone="ok"] .pw-pill-dot,
+  .pw-work-status[data-tone="ok"] .pw-pill-dot { background: Highlight; }
   .pw-battery-segment { border: 1px solid CanvasText; background-color: Canvas !important; }
   .pw-battery-segment.is-filled { background-color: CanvasText !important; }
   .pw-battery-tile[data-state="unavailable"] .pw-battery-segments { opacity: 1; }
@@ -3121,7 +3158,8 @@ summary:focus-visible {
   .pw-load-tile:active:not(:disabled),
   .pw-battery-tile:active:not(:disabled),
   .pw-runtime-tile:active:not(:disabled),
-  .pw-metric-tile:active:not(:disabled) { transform: none; }
+  .pw-metric-tile:active:not(:disabled),
+  .pw-battery-test-action:active:not(:disabled) { transform: none; }
 }
 
 /* Editor styles. Home Assistant owns the only card preview outside this shadow root. */
@@ -3534,7 +3572,9 @@ class PowerWalkerUpsCard extends HTMLElement {
     button.setAttribute("type", "button");
     button.setAttribute("data-role", role);
     const head = createElement("span", "pw-tile-head");
-    const nameEl = createElement("span", "pw-tile-name", displayRoleLabel(this._language || "en", role, 1));
+    const nameEl = createElement("span", "pw-tile-name", testResult
+      ? t(this._language || "en", "label.battery_test_result_tile")
+      : displayRoleLabel(this._language || "en", role, 1));
     const iconEl = createIcon(icon, "pw-tile-icon");
     const iconWell = createElement("span", "pw-icon-well");
     append(iconWell, iconEl);
@@ -3844,9 +3884,18 @@ class PowerWalkerUpsCard extends HTMLElement {
     /* Header mirroring WANAS Adaptive: title box, then a top row with independent status pills */
     const header = createElement("header", "pw-header");
     const title = createElement("h2", "pw-title", t(lang, "cardTitle"));
-    append(header, title);
+    const batteryTestAction = createElement("button", "pw-battery-test-action");
+    batteryTestAction.setAttribute("type", "button");
+    batteryTestAction.disabled = true;
+    batteryTestAction.setAttribute("aria-disabled", "true");
+    batteryTestAction.setAttribute("data-battery-test-action", "unavailable");
+    batteryTestAction.setAttribute("title", t(lang, "action.run_battery_test"));
+    batteryTestAction.setAttribute("aria-label", t(lang, "action.run_battery_test"));
+    append(batteryTestAction, createIcon("mdi:battery-check", "pw-icon-sm"));
+    append(header, title, batteryTestAction);
     append(root, header);
     this._refs.node.header = header;
+    this._refs.node.batteryTestAction = batteryTestAction;
     this._refs.text.title = title;
 
     const topRow = createElement("div", "pw-top-row");

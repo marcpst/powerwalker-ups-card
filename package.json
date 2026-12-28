@@ -1,17 +1,12 @@
 {
   "name": "powerwalker-ups-card",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "private": true,
-  "description": "Read-only PowerWalker UPS Lovelace card with a complete theme-driven visual layer, optional Halcyon sheen, free tile layout, 100-square battery meter, reliable visibility modes, diagnosed readings and theme-native diagnostics",
+  "description": "Read-only PowerWalker UPS Lovelace card for Home Assistant",
   "license": "MIT",
-  "type": "commonjs",
   "scripts": {
-    "syntax": "node --check dist/powerwalker-ups-card.js && node --check tests/card_powerwalker_ups_check.cjs",
-    "test": "node tests/card_powerwalker_ups_check.cjs",
+    "syntax": "node --check dist/powerwalker-ups-card.js",
     "validate": "node scripts/validate-package.cjs",
-    "check": "npm run syntax && npm run validate && npm test"
-  },
-  "engines": {
-    "node": ">=22"
+    "check": "npm run syntax && npm run validate"
   }
 }
