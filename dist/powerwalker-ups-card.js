@@ -1,0 +1,3966 @@
+/* PowerWalker UPS Lovelace card — dependency-free, theme-adaptive custom element.
+ * Current values come only from hass.states. The optional temperature chart reads
+ * the temperature entity's Recorder history through Home Assistant's authenticated
+ * hass.callWS("history/history_during_period"). No direct network/device I/O,
+ * services, entities or writes; everything is read-only.
+ */
+"use strict";
+
+const CARD_TYPE = "powerwalker-ups-card";
+const CARD_VERSION = "2.0.0";
+const UNKNOWN_VALUE = "—";
+const OFFICIAL_MODEL = "PowerWalker VFI 1500 ICT IoT";
+const COMMERCIAL_MODEL_NAMES = Object.freeze({ "RT 1.5K": OFFICIAL_MODEL });
+const GAUGE_TICKS = 24;
+const TEMP_HISTORY_LIMIT = 48;
+const TEMP_BUCKET_MS = 5 * 60 * 1000;
+const TEMP_HISTORY_WINDOW_MS = TEMP_HISTORY_LIMIT * TEMP_BUCKET_MS;
+const TEMP_HISTORY_REFRESH_MS = 5 * 60 * 1000;
+const BATTERY_WAVE_PATH_A = "M0 14.81 C3.06 15.3 6.11 15.62 9.17 15.69 C12.22 15.76 15.28 15.54 18.33 15.22 C21.39 14.89 24.44 14.28 27.5 13.76 C30.56 13.23 33.61 12.54 36.67 12.08 C39.72 11.61 42.78 11.17 45.83 10.98 C48.89 10.78 51.94 10.78 55 10.92 C58.06 11.06 61.11 11.45 64.17 11.81 C67.22 12.16 70.28 12.7 73.33 13.05 C76.39 13.39 79.44 13.76 82.5 13.87 C85.56 13.97 88.61 13.93 91.67 13.67 C94.72 13.42 97.78 12.92 100.83 12.35 C103.89 11.78 106.94 10.98 110 10.25 C113.06 9.51 116.11 8.66 119.17 7.96 C122.22 7.26 125.28 6.58 128.33 6.05 C131.39 5.52 134.44 5.1 137.5 4.78 C140.56 4.46 143.61 4.27 146.67 4.13 C149.72 3.98 152.78 3.92 155.83 3.9 C158.89 3.89 161.94 3.91 165 4.01 C168.06 4.11 171.11 4.25 174.17 4.53 C177.22 4.8 180.28 5.16 183.33 5.67 C186.39 6.18 189.44 6.84 192.5 7.58 C195.56 8.31 198.61 9.24 201.67 10.1 C204.72 10.96 207.78 11.96 210.83 12.75 C213.89 13.53 216.94 14.32 220 14.81 C223.06 15.3 226.11 15.62 229.17 15.69 C232.22 15.76 235.28 15.54 238.33 15.22 C241.39 14.89 244.44 14.28 247.5 13.76 C250.56 13.23 253.61 12.54 256.67 12.08 C259.72 11.61 262.78 11.17 265.83 10.98 C268.89 10.78 271.94 10.78 275 10.92 C278.06 11.06 281.11 11.45 284.17 11.81 C287.22 12.16 290.28 12.7 293.33 13.05 C296.39 13.39 299.44 13.76 302.5 13.87 C305.56 13.97 308.61 13.93 311.67 13.67 C314.72 13.42 317.78 12.92 320.83 12.35 C323.89 11.78 326.94 10.98 330 10.25 C333.06 9.51 336.11 8.66 339.17 7.96 C342.22 7.26 345.28 6.58 348.33 6.05 C351.39 5.52 354.44 5.1 357.5 4.78 C360.56 4.46 363.61 4.27 366.67 4.13 C369.72 3.98 372.78 3.92 375.83 3.9 C378.89 3.89 381.94 3.91 385 4.01 C388.06 4.11 391.11 4.25 394.17 4.53 C397.22 4.8 400.28 5.16 403.33 5.67 C406.39 6.18 409.44 6.84 412.5 7.58 C415.56 8.31 418.61 9.24 421.67 10.1 C424.72 10.96 427.78 11.96 430.83 12.75 C433.89 13.53 436.94 14.32 440 14.81 L440 2000 L0 2000 Z";
+const BATTERY_WAVE_PATH_B = "M0 15.16 C3.33 15.09 6.67 14.88 10 14.64 C13.33 14.39 16.67 14.04 20 13.7 C23.33 13.36 26.67 12.96 30 12.58 C33.33 12.2 36.67 11.82 40 11.43 C43.33 11.05 46.67 10.66 50 10.26 C53.33 9.85 56.67 9.44 60 9 C63.33 8.56 66.67 8.09 70 7.63 C73.33 7.17 76.67 6.67 80 6.26 C83.33 5.85 86.67 5.43 90 5.17 C93.33 4.91 96.67 4.71 100 4.7 C103.33 4.69 106.67 4.82 110 5.1 C113.33 5.38 116.67 5.86 120 6.39 C123.33 6.92 126.67 7.64 130 8.29 C133.33 8.94 136.67 9.69 140 10.29 C143.33 10.88 146.67 11.46 150 11.84 C153.33 12.22 156.67 12.47 160 12.56 C163.33 12.66 166.67 12.56 170 12.4 C173.33 12.25 176.67 11.92 180 11.65 C183.33 11.39 186.67 11.03 190 10.82 C193.33 10.61 196.67 10.42 200 10.39 C203.33 10.37 206.67 10.47 210 10.68 C213.33 10.9 216.67 11.27 220 11.66 C223.33 12.05 226.67 12.57 230 13.01 C233.33 13.44 236.67 13.93 240 14.27 C243.33 14.61 246.67 14.9 250 15.05 C253.33 15.2 256.67 15.23 260 15.16 C263.33 15.09 266.67 14.88 270 14.64 C273.33 14.39 276.67 14.04 280 13.7 C283.33 13.36 286.67 12.96 290 12.58 C293.33 12.2 296.67 11.82 300 11.43 C303.33 11.05 306.67 10.66 310 10.26 C313.33 9.85 316.67 9.44 320 9 C323.33 8.56 326.67 8.09 330 7.63 C333.33 7.17 336.67 6.67 340 6.26 C343.33 5.85 346.67 5.43 350 5.17 C353.33 4.91 356.67 4.71 360 4.7 C363.33 4.69 366.67 4.82 370 5.1 C373.33 5.38 376.67 5.86 380 6.39 C383.33 6.92 386.67 7.64 390 8.29 C393.33 8.94 396.67 9.69 400 10.29 C403.33 10.88 406.67 11.46 410 11.84 C413.33 12.22 416.67 12.47 420 12.56 C423.33 12.66 426.67 12.56 430 12.4 C433.33 12.25 436.67 11.92 440 11.65 C443.33 11.39 446.67 11.03 450 10.82 C453.33 10.61 456.67 10.42 460 10.39 C463.33 10.37 466.67 10.47 470 10.68 C473.33 10.9 476.67 11.27 480 11.66 C483.33 12.05 486.67 12.57 490 13.01 C493.33 13.44 496.67 13.93 500 14.27 C503.33 14.61 506.67 14.9 510 15.05 C513.33 15.2 516.67 15.23 520 15.16 L520 2000 L0 2000 Z";
+const BATTERY_WAVE_VIEWBOX_A = "0 0 440 20";
+const BATTERY_WAVE_VIEWBOX_B = "0 0 520 20";
+const BATTERY_TEST_DATE_ATTRS = Object.freeze(["last_test_date", "last_test", "test_date", "last_tested"]);
+
+/* Tiny test DOMs may omit createTextNode; the real browser provides it. */
+if (typeof document !== "undefined" && typeof document.createTextNode !== "function") {
+  document.createTextNode = (text) => {
+    const node = document.createElement("span");
+    node.textContent = String(text);
+    return node;
+  };
+}
+const PHASES = ["r", "s", "t"];
+const PHASE_FAMILIES = [
+  "input_voltage",
+  "output_voltage",
+  "output_current",
+  "output_real_power",
+  "output_apparent_power",
+  "output_load",
+];
+const WARNING_ROLES = [
+  "warning_power_failure",
+  "warning_low_battery",
+  "warning_ups_failed",
+  "warning_on_battery",
+  "warning_battery_test_in_progress",
+  "warning_bypass_active",
+  "warning_communication_lost",
+  "warning_going_shutdown",
+  "warning_overtemperature",
+  "warning_overload",
+  "warning_epo_active",
+  "warning_main_neutral_loss",
+  "warning_main_phase_error",
+  "warning_site_fault",
+  "warning_bypass_abnormal",
+  "warning_bypass_phase_error",
+  "warning_battery_open",
+  "warning_battery_overcharge",
+  "warning_overload_warning",
+  "warning_fan_lock",
+  "warning_maintain_cover_open",
+  "warning_charger_fault",
+];
+
+const SECTIONS = ["main", "electrical", "battery", "diagnostics"];
+
+const SENSOR_SIMPLE_ROLES = {
+  manufacturer: "manufacturer",
+  model: "model",
+  firmware: "firmware",
+  serial_number: "serial_number",
+  mode: "mode",
+  topology: "topology",
+  battery_level: "battery_level",
+  battery_status: "battery_status",
+  battery_test_result: "battery_test_result",
+  battery_runtime: "battery_runtime",
+  battery_voltage_positive: "battery_voltage_positive",
+  battery_voltage_negative: "battery_voltage_negative",
+  temperature: "temperature",
+  input_frequency: "input_frequency",
+  bypass_frequency: "bypass_frequency",
+  bypass_voltage: "bypass_voltage",
+  input_phases: "input_phases",
+  output_phases: "output_phases",
+  input_source: "input_source",
+  bypass_phases: "bypass_phases",
+  battery_cells: "battery_cells",
+  abm_status: "abm_status",
+  rated_apparent_power: "rated_apparent_power",
+  rated_active_power: "rated_active_power",
+  nominal_output_voltage: "nominal_output_voltage",
+  nominal_output_frequency: "nominal_output_frequency",
+  load_segment_count: "load_segment_count",
+};
+const BINARY_DIAGNOSTIC_ROLES = {
+  load_segment_supported: "load_segment_supported",
+};
+
+function buildDefaultEntities() {
+  const result = {};
+  for (const [role, suffix] of Object.entries(SENSOR_SIMPLE_ROLES)) {
+    result[role] = `sensor.powerwalker_ups_${suffix}`;
+  }
+  for (const [role, suffix] of Object.entries(BINARY_DIAGNOSTIC_ROLES)) {
+    result[role] = `binary_sensor.powerwalker_ups_${suffix}`;
+  }
+  for (const family of PHASE_FAMILIES) {
+    for (const phase of PHASES) {
+      result[`${family}_${phase}`] = `sensor.powerwalker_ups_${family}_${phase}`;
+    }
+  }
+  for (const role of WARNING_ROLES) {
+    result[role] = `binary_sensor.powerwalker_ups_${role}`;
+  }
+  return Object.freeze(result);
+}
+
+const DEFAULT_ENTITIES = buildDefaultEntities();
+
+const ROLE_GROUPS = [
+  {
+    key: "main",
+    roles: ["mode", "topology", "battery_level", "battery_runtime", "model", "firmware"],
+  },
+  {
+    key: "electrical",
+    roles: PHASE_FAMILIES.flatMap((family) => PHASES.map((phase) => `${family}_${phase}`))
+      .concat(["input_frequency", "bypass_frequency", "bypass_voltage", "temperature"]),
+  },
+  {
+    key: "battery",
+    roles: [
+      "battery_status",
+      "battery_test_result",
+      "battery_voltage_positive",
+      "battery_voltage_negative",
+    ],
+  },
+  {
+    key: "diagnostics",
+    roles: [
+      "manufacturer",
+      "serial_number",
+      "input_phases",
+      "output_phases",
+      "input_source",
+      "bypass_phases",
+      "battery_cells",
+      "abm_status",
+      "rated_apparent_power",
+      "rated_active_power",
+      "nominal_output_voltage",
+      "nominal_output_frequency",
+      "load_segment_count",
+      "load_segment_supported",
+    ],
+  },
+  { key: "warnings", roles: WARNING_ROLES },
+];
+
+/* Single translation table. Every key carries both Polish and English. */
+const STRINGS = {
+  cardTitle: { pl: "PowerWalker UPS", en: "PowerWalker UPS" },
+  "section.main": { pl: "Status główny", en: "Main status" },
+  "section.electrical": { pl: "Parametry elektryczne", en: "Electrical parameters" },
+  "section.battery": { pl: "Szczegóły baterii", en: "Battery details" },
+  "section.diagnostics": { pl: "Diagnostyka", en: "Diagnostics" },
+  "label.manufacturer": { pl: "Producent", en: "Manufacturer" },
+  "label.model": { pl: "Model (Modbus)", en: "Model (Modbus)" },
+  "label.model_modbus": { pl: "Model (Modbus)", en: "Modbus model" },
+  "label.firmware": { pl: "Firmware", en: "Firmware" },
+  "label.serial_number": { pl: "Numer seryjny", en: "Serial number" },
+  "label.mode": { pl: "Tryb pracy", en: "Operating mode" },
+  "label.topology": { pl: "Typ UPS (rejestr)", en: "UPS type (register)" },
+  "label.battery_level": { pl: "Poziom baterii", en: "Battery level" },
+  "label.battery_short": { pl: "Bateria", en: "Battery" },
+  "label.battery_status": { pl: "Stan baterii", en: "Battery status" },
+  "label.battery_test_result": { pl: "Wynik testu baterii", en: "Battery test result" },
+  "label.battery_runtime": { pl: "Czas podtrzymania", en: "Runtime" },
+  "label.battery_voltage_positive": { pl: "Napięcie baterii (+)", en: "Battery voltage +" },
+  "label.battery_voltage_negative": { pl: "Napięcie baterii (−)", en: "Battery voltage −" },
+  "label.temperature": { pl: "Temperatura UPS", en: "UPS temperature" },
+  "label.input_frequency": { pl: "Częstotliwość wejściowa", en: "Input frequency" },
+  "label.bypass_frequency": { pl: "Częstotliwość bypass", en: "Bypass frequency" },
+  "label.bypass_voltage": { pl: "Napięcie bypass", en: "Bypass voltage" },
+  "label.input_voltage": { pl: "Napięcie wejściowe", en: "Input voltage" },
+  "label.output_voltage": { pl: "Napięcie wyjściowe", en: "Output voltage" },
+  "label.output_current": { pl: "Prąd wyjściowy", en: "Output current" },
+  "label.output_real_power": { pl: "Moc czynna", en: "Real power" },
+  "label.output_apparent_power": { pl: "Moc pozorna", en: "Apparent power" },
+  "label.output_load": { pl: "Obciążenie", en: "Load" },
+  "label.fan": { pl: "Wentylator", en: "Fan" },
+  "label.charger": { pl: "Ładowarka", en: "Charger" },
+  "label.active_warnings": { pl: "Aktywne ostrzeżenia", en: "Active warnings" },
+  "label.connection": { pl: "Połączenie", en: "Connection" },
+  "label.communication": { pl: "Stan komunikacji", en: "Communication status" },
+  "label.phase_count": { pl: "Liczba faz", en: "Phase count" },
+  "label.input_phases": { pl: "Fazy wejściowe", en: "Input phases" },
+  "label.output_phases": { pl: "Fazy wyjściowe", en: "Output phases" },
+  "label.input_source": { pl: "Źródło wejścia", en: "Input source" },
+  "label.bypass_phases": { pl: "Fazy bypass", en: "Bypass phases" },
+  "label.battery_cells": { pl: "Ogniwa baterii", en: "Battery cells" },
+  "label.abm_status": { pl: "Status ABM", en: "ABM status" },
+  "label.rated_apparent_power": { pl: "Moc znamionowa pozorna", en: "Rated apparent power" },
+  "label.rated_active_power": { pl: "Moc znamionowa czynna", en: "Rated active power" },
+  "label.nominal_output_voltage": { pl: "Nominalne napięcie wyjściowe", en: "Nominal output voltage" },
+  "label.nominal_output_frequency": { pl: "Nominalna częstotliwość wyjściowa", en: "Nominal output frequency" },
+  "label.load_segment_count": { pl: "Segmenty obciążenia", en: "Load segments" },
+  "label.load_segment_supported": { pl: "Segmentacja obciążenia", en: "Load segmentation" },
+  "label.input_voltage_r": { pl: "Napięcie wejściowe R", en: "Input voltage R" },
+  "label.input_voltage_s": { pl: "Napięcie wejściowe S", en: "Input voltage S" },
+  "label.input_voltage_t": { pl: "Napięcie wejściowe T", en: "Input voltage T" },
+  "label.output_voltage_r": { pl: "Napięcie wyjściowe R", en: "Output voltage R" },
+  "label.output_voltage_s": { pl: "Napięcie wyjściowe S", en: "Output voltage S" },
+  "label.output_voltage_t": { pl: "Napięcie wyjściowe T", en: "Output voltage T" },
+  "label.output_current_r": { pl: "Prąd wyjściowy R", en: "Output current R" },
+  "label.output_current_s": { pl: "Prąd wyjściowy S", en: "Output current S" },
+  "label.output_current_t": { pl: "Prąd wyjściowy T", en: "Output current T" },
+  "label.output_real_power_r": { pl: "Moc czynna R", en: "Real power R" },
+  "label.output_real_power_s": { pl: "Moc czynna S", en: "Real power S" },
+  "label.output_real_power_t": { pl: "Moc czynna T", en: "Real power T" },
+  "label.output_apparent_power_r": { pl: "Moc pozorna R", en: "Apparent power R" },
+  "label.output_apparent_power_s": { pl: "Moc pozorna S", en: "Apparent power S" },
+  "label.output_apparent_power_t": { pl: "Moc pozorna T", en: "Apparent power T" },
+  "label.output_load_r": { pl: "Obciążenie R", en: "Load R" },
+  "label.output_load_s": { pl: "Obciążenie S", en: "Load S" },
+  "label.output_load_t": { pl: "Obciążenie T", en: "Load T" },
+  "label.warning_power_failure": { pl: "Zanik zasilania sieciowego", en: "Utility power failure" },
+  "label.warning_low_battery": { pl: "Niski poziom baterii", en: "Low battery" },
+  "label.warning_ups_failed": { pl: "Awaria UPS", en: "UPS failed" },
+  "label.warning_on_battery": { pl: "Praca na baterii", en: "On battery" },
+  "label.warning_battery_test_in_progress": { pl: "Trwa test baterii", en: "Battery test in progress" },
+  "label.warning_bypass_active": { pl: "Bypass aktywny", en: "Bypass active" },
+  "label.warning_communication_lost": { pl: "Utrata komunikacji", en: "Communication lost" },
+  "label.warning_going_shutdown": { pl: "Planowane wyłączenie", en: "Going shutdown" },
+  "label.warning_overtemperature": { pl: "Przegrzanie", en: "Overtemperature" },
+  "label.warning_overload": { pl: "Przeciążenie", en: "Overload" },
+  "label.warning_epo_active": { pl: "EPO aktywne", en: "EPO active" },
+  "label.warning_main_neutral_loss": { pl: "Utrata neutralnego Main 1", en: "Main neutral loss" },
+  "label.warning_main_phase_error": { pl: "Błąd fazy Main 1", en: "Main phase error" },
+  "label.warning_site_fault": { pl: "Błąd instalacji", en: "Site fault" },
+  "label.warning_bypass_abnormal": { pl: "Nieprawidłowy bypass", en: "Bypass abnormal" },
+  "label.warning_bypass_phase_error": { pl: "Błąd fazy bypass", en: "Bypass phase error" },
+  "label.warning_battery_open": { pl: "Bateria otwarta", en: "Battery open" },
+  "label.warning_battery_overcharge": { pl: "Przeładowanie baterii", en: "Battery overcharge" },
+  "label.warning_overload_warning": { pl: "Ostrzeżenie o przeciążeniu", en: "Overload warning" },
+  "label.warning_fan_lock": { pl: "Zablokowany wentylator", en: "Fan lock" },
+  "label.warning_maintain_cover_open": { pl: "Otwarta pokrywa serwisowa", en: "Main cover open" },
+  "label.warning_charger_fault": { pl: "Awaria ładowarki", en: "Charger fault" },
+  "subtitle.firmware": { pl: "FW {value}", en: "FW {value}" },
+  "status.hero_label": { pl: "Stan pracy", en: "Operating state" },
+  "status.comm_error": { pl: "Brak komunikacji", en: "Communication lost" },
+  "status.unavailable": { pl: "Dane niedostępne", en: "Data unavailable" },
+  "status.unknown": { pl: "Brak danych", en: "No data" },
+  "status.mode_line": { pl: "Praca z sieci", en: "On mains" },
+  "status.mode_battery": { pl: "Praca z baterii", en: "On battery" },
+  "status.mode_bypass": { pl: "Bypass", en: "Bypass" },
+  "status.mode_battery_test": { pl: "Test baterii", en: "Battery test" },
+  "hero.mode": { pl: "Tryb pracy: {value}", en: "Operating mode: {value}" },
+  "test.last_date": { pl: "Ostatni test: {date}", en: "Last test: {date}" },
+  "conn.connected": { pl: "Połączono", en: "Connected" },
+  "conn.lost": { pl: "Rozłączono", en: "Disconnected" },
+  "conn.unknown": { pl: "Brak danych", en: "No data" },
+  "comm.title": { pl: "Brak komunikacji z UPS", en: "Lost communication with UPS" },
+  "comm.body": {
+    pl: "Encje integracji są niedostępne. Sprawdź połączenie Modbus TCP.",
+    en: "Integration entities are unavailable. Check the Modbus TCP connection.",
+  },
+  "setup.title": { pl: "Brak encji UPS", en: "No UPS entities" },
+  "setup.body": {
+    pl: "Skonfiguruj integrację powerwalker_ups lub przypisz encje ręcznie w edytorze karty.",
+    en: "Set up the powerwalker_ups integration or assign entities manually in the card editor.",
+  },
+  "warnings.none": { pl: "Brak aktywnych ostrzeżeń", en: "No active warnings" },
+  "warnings.unavailable": { pl: "Brak danych o ostrzeżeniach", en: "Warning data unavailable" },
+  "warnings.active_count": { pl: "Aktywne: {count}", en: "Active: {count}" },
+  "voltage.shared_scale": { pl: "wspólna skala", en: "shared scale" },
+  "voltage.delta": { pl: "Różnica napięć", en: "Voltage difference" },
+  "phases.title": { pl: "Podział fazowy", en: "Phase breakdown" },
+  "advanced.title": { pl: "Pozostałe parametry techniczne", en: "Additional technical parameters" },
+  "binary.supported": { pl: "Obsługiwana", en: "Supported" },
+  "binary.not_supported": { pl: "Nieobsługiwana", en: "Not supported" },
+  "fan.ok": { pl: "OK", en: "OK" },
+  "fan.fault": { pl: "Błąd wentylatora", en: "Fan fault" },
+  "charger.ok": { pl: "OK", en: "OK" },
+  "charger.fault": { pl: "Błąd ładowarki", en: "Charger fault" },
+  "status.ok": { pl: "OK", en: "OK" },
+  "status.fault": { pl: "Błąd", en: "Fault" },
+  "duration.h": { pl: "godz.", en: "h" },
+  "duration.min": { pl: "min", en: "min" },
+  "duration.s": { pl: "s", en: "s" },
+  "runtime.h": { pl: "h", en: "h" },
+  "runtime.min": { pl: "min", en: "min" },
+  "runtime.s": { pl: "s", en: "s" },
+  "phase.r": { pl: "Faza R", en: "Phase R" },
+  "phase.s": { pl: "Faza S", en: "Phase S" },
+  "phase.t": { pl: "Faza T", en: "Phase T" },
+  "aria.battery": { pl: "Poziom baterii: {value}", en: "Battery level: {value}" },
+  "aria.load": { pl: "Obciążenie: {value}", en: "Load: {value}" },
+  "aria.open": { pl: "Otwórz szczegóły: {label}", en: "Open details: {label}" },
+  "mode.power_on": { pl: "Włączanie", en: "Power-on" },
+  "mode.stand_by": { pl: "Czuwanie", en: "Stand-by" },
+  "mode.bypass": { pl: "Bypass", en: "Bypass" },
+  "mode.line": { pl: "Sieć", en: "Mains" },
+  "mode.battery": { pl: "Bateria", en: "Battery" },
+  "mode.battery_test": { pl: "Test baterii", en: "Battery test" },
+  "mode.reserve": { pl: "Rezerwa", en: "Reserve" },
+  "mode.converter": { pl: "Konwerter", en: "Converter" },
+  "mode.eco": { pl: "ECO", en: "ECO" },
+  "mode.shutdown": { pl: "Wyłączanie", en: "Shutdown" },
+  "mode.on_booster": { pl: "On-booster", en: "On-booster" },
+  "mode.on_reducer": { pl: "On-reducer", en: "On-reducer" },
+  "mode.other": { pl: "Inny", en: "Other" },
+  "topology.online": { pl: "Online", en: "Online" },
+  "topology.offline": { pl: "Offline", en: "Offline" },
+  "battery_status.reserve": { pl: "Rezerwa", en: "Reserve" },
+  "battery_status.normal": { pl: "Normalny", en: "Normal" },
+  "battery_status.low": { pl: "Niski", en: "Low" },
+  "battery_status.depleted": { pl: "Wyczerpana", en: "Depleted" },
+  "battery_status.discharging": { pl: "Rozładowywanie", en: "Discharging" },
+  "battery_status.failure": { pl: "Awaria", en: "Failure" },
+  "battery_test_result.idle": { pl: "Bezczynny", en: "Idle" },
+  "battery_test_result.processing": { pl: "W trakcie", en: "Processing" },
+  "battery_test_result.no_failure": { pl: "Brak błędów", en: "No failure" },
+  "battery_test_result.failure_or_warning": { pl: "Błąd lub ostrzeżenie", en: "Failure or warning" },
+  "battery_test_result.reserve": { pl: "Rezerwa", en: "Reserve" },
+  "battery_test_result.test_cancel": { pl: "Test anulowany", en: "Test cancelled" },
+  "abm_status.charge": { pl: "Ładowanie", en: "Charge" },
+  "abm_status.float": { pl: "Podtrzymanie", en: "Float" },
+  "abm_status.rest": { pl: "Spoczynek", en: "Rest" },
+  "abm_status.discharge": { pl: "Rozładowanie", en: "Discharge" },
+  "abm_status.disable": { pl: "Wyłączony", en: "Disabled" },
+  "section.warnings": { pl: "Ostrzeżenia", en: "Warnings" },
+  "power.title": { pl: "Moc wyjściowa", en: "Output power" },
+  "label.official_model": { pl: "Model handlowy", en: "Commercial model" },
+  "label.frequency": { pl: "Częstotliwość", en: "Frequency" },
+  "label.frequency_input_short": { pl: "Wejściowa", en: "Input" },
+  "label.frequency_bypass_short": { pl: "Bypass", en: "Bypass" },
+  "electrical.aux": { pl: "Pomiary pomocnicze", en: "Auxiliary measurements" },
+  "diag.group_device": { pl: "Informacje o urządzeniu", en: "Device information" },
+  "diag.group_nominal": { pl: "Parametry nominalne i konfiguracja", en: "Nominal parameters and configuration" },
+  "diag.group_technical": { pl: "Surowe dane i informacje techniczne", en: "Raw data and technical information" },
+  "status.desc_line": { pl: "Zasilanie z sieci energetycznej", en: "Powered from utility mains" },
+  "status.desc_battery": { pl: "Zasilanie z akumulatora", en: "Powered from battery" },
+  "status.desc_bypass": { pl: "Obciążenie zasilane przez bypass", en: "Load powered through bypass" },
+  "status.desc_battery_test": { pl: "Trwa test akumulatora", en: "Battery test in progress" },
+  "status.desc_comm_error": { pl: "Brak danych z urządzenia", en: "No data from device" },
+  "status.desc_unavailable": { pl: "Stan pracy jest niedostępny", en: "Operating state is unavailable" },
+  "status.desc_unknown": { pl: "Stan pracy nieznany", en: "Operating state unknown" },
+  "status.desc_other": { pl: "Inny stan pracy", en: "Other operating state" },
+  "battery_desc.normal": { pl: "Bateria w stanie normalnym", en: "Battery normal" },
+  "battery_desc.reserve": { pl: "Bateria w rezerwie", en: "Battery in reserve" },
+  "battery_desc.discharging": { pl: "Bateria się rozładowuje", en: "Battery discharging" },
+  "battery_desc.low": { pl: "Niski poziom baterii", en: "Low battery" },
+  "battery_desc.depleted": { pl: "Bateria wyczerpana", en: "Battery depleted" },
+  "battery_desc.failure": { pl: "Awaria baterii", en: "Battery failure" },
+  "battery_desc.unavailable": { pl: "Poziom baterii niedostępny", en: "Battery level unavailable" },
+  "battery_desc.low_warning": { pl: "Ostrzeżenie o niskim poziomie baterii", en: "Low battery warning" },
+  "overall.problems": { pl: "Wykryto problemy: {count}", en: "Problems detected: {count}" },
+  "overall.problems_helper": { pl: "Wybierz, aby zobaczyć szczegóły ostrzeżeń.", en: "Select to view warning details." },
+  "overall.info": { pl: "Aktywne komunikaty: {count}", en: "Active notices: {count}" },
+  "overall.info_helper": { pl: "Wybierz, aby zobaczyć szczegóły.", en: "Select to view details." },
+  "overall.partial": { pl: "Dane częściowe", en: "Partial data" },
+  "overall.partial_helper": { pl: "Niektóre istotne dane są niedostępne — stan nie został w pełni potwierdzony.", en: "Some essential data is unavailable — status cannot be fully confirmed." },
+  "overall.comm_error": { pl: "Nie można ocenić stanu UPS", en: "Unable to assess UPS status" },
+  "overall.comm_error_helper": { pl: "Brak komunikacji z urządzeniem — stan jest nieznany.", en: "No communication with the device — status is unknown." },
+  "overall.action": { pl: "Pokaż ostrzeżenia", en: "Show warnings" },
+  "overall.battery_problem_helper": { pl: "Sprawdź szczegóły baterii i aktywne ostrzeżenia.", en: "Check battery details and active warnings." },
+  "editor.title": { pl: "Edytor karty PowerWalker UPS", en: "PowerWalker UPS card editor" },
+  "editor.name": { pl: "Nazwa karty", en: "Card title" },
+  "editor.device": { pl: "Urządzenie UPS", en: "UPS device" },
+  "editor.device_auto": { pl: "Automatycznie (pierwszy wykryty UPS)", en: "Automatic (first detected UPS)" },
+  "editor.device_hint": {
+    pl: "Karta automatycznie wykrywa urządzenia własnej integracji powerwalker_ups. Przy wielu UPS wybierz właściwe urządzenie.",
+    en: "The card detects devices from its own powerwalker_ups integration. With multiple UPS units, select the right device.",
+  },
+  "editor.device_missing": { pl: "Wybrane urządzenie nie jest już wykrywane", en: "Selected device is no longer detected" },
+  "editor.sections": { pl: "Widoczne sekcje", en: "Visible sections" },
+  "editor.entities": { pl: "Encje (opcjonalne nadpisania)", en: "Entities (optional overrides)" },
+  "editor.entity_hint": {
+    pl: "Pozostaw puste, aby użyć encji własnej integracji powerwalker_ups.",
+    en: "Leave empty to use entities from the powerwalker_ups integration.",
+  },
+  "editor.placeholder": { pl: "np. sensor.moj_ups_poziom", en: "e.g. sensor.my_ups_level" },
+  "editor.group_main": { pl: "Status i identyfikacja", en: "Status and identification" },
+  "editor.group_diagnostics": { pl: "Diagnostyka", en: "Diagnostics" },
+  "editor.group_electrical": { pl: "Parametry elektryczne", en: "Electrical parameters" },
+  "editor.group_battery": { pl: "Bateria", en: "Battery" },
+  "editor.group_warnings": { pl: "Ostrzeżenia", en: "Warnings" },
+};
+
+function hasString(lang, key) {
+  return Boolean(STRINGS[key] && typeof STRINGS[key][lang] === "string");
+}
+
+function t(lang, key, vars) {
+  const entry = STRINGS[key];
+  let value = entry ? (entry[lang] || entry.en) : key;
+  if (!value) value = key;
+  if (vars) {
+    for (const [name, replacement] of Object.entries(vars)) {
+      value = value.split(`{${name}}`).join(String(replacement));
+    }
+  }
+  return value;
+}
+
+function normalizeLanguage(hass) {
+  const language =
+    (hass && hass.locale && hass.locale.language) ||
+    (hass && hass.language) ||
+    "en";
+  return String(language).toLowerCase().startsWith("pl") ? "pl" : "en";
+}
+
+function commercialModelName(rawModel) {
+  const key = String(rawModel || "").trim();
+  if (!key) return "";
+  return COMMERCIAL_MODEL_NAMES[key] || key;
+}
+
+function displayRoleLabel(lang, role, phaseCount) {
+  if (role === "model") return t(lang, "label.model_modbus");
+  if (phaseCount <= 1) {
+    const singlePhase = String(role).match(
+      /^(input_voltage|output_voltage|output_current|output_real_power|output_apparent_power|output_load)_r$/
+    );
+    if (singlePhase && hasString(lang, `label.${singlePhase[1]}`)) {
+      return t(lang, `label.${singlePhase[1]}`);
+    }
+  }
+  return t(lang, `label.${role}`);
+}
+
+function gaugeTickCoords(index) {
+  const angle = ((135 + (index * 270) / (GAUGE_TICKS - 1)) * Math.PI) / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  return {
+    x1: (50 + 31 * cos).toFixed(2),
+    y1: (50 + 31 * sin).toFixed(2),
+    x2: (50 + 41 * cos).toFixed(2),
+    y2: (50 + 41 * sin).toFixed(2),
+  };
+}
+
+function valueList(collection) {
+  if (!collection) return [];
+  if (collection instanceof Map) return Array.from(collection.values());
+  if (Array.isArray(collection)) return collection;
+  if (typeof collection === "object") return Object.values(collection);
+  return [];
+}
+
+function ownEntityIdInfo(entityId) {
+  if (typeof entityId !== "string") return null;
+  const roles = Object.keys(DEFAULT_ENTITIES).sort((a, b) => b.length - a.length);
+  for (const role of roles) {
+    const canonical = DEFAULT_ENTITIES[role];
+    if (entityId === canonical) return { role, suffix: "" };
+    if (entityId.startsWith(`${canonical}_`)) {
+      const suffix = entityId.slice(canonical.length + 1);
+      if (/^[0-9]+$/.test(suffix)) return { role, suffix };
+    }
+  }
+  return null;
+}
+
+function registryRoleInfo(entry) {
+  if (!entry || entry.platform !== "powerwalker_ups" || typeof entry.entity_id !== "string") return null;
+  const roles = Object.keys(DEFAULT_ENTITIES).sort((a, b) => b.length - a.length);
+  if (typeof entry.unique_id === "string" && entry.unique_id) {
+    for (const role of roles) {
+      const marker = `_${role}`;
+      if (entry.unique_id.endsWith(marker) && entry.unique_id.length > marker.length) {
+        return {
+          role,
+          entryId: entry.unique_id.slice(0, -marker.length),
+          suffix: "",
+          entityId: entry.entity_id,
+        };
+      }
+    }
+  }
+  const fromEntityId = ownEntityIdInfo(entry.entity_id);
+  return fromEntityId ? { ...fromEntityId, entryId: "", entityId: entry.entity_id } : null;
+}
+
+function registryDeviceName(hass, deviceId) {
+  const devices = valueList(hass && hass.devices);
+  const device = deviceId ? devices.find((item) => item && item.id === deviceId) : null;
+  if (!device) return "";
+  return String(device.name_by_user || device.name || "").trim();
+}
+
+/**
+ * Discover only devices created by this card's own powerwalker_ups integration.
+ * Registry entries are authoritative (they also cover renamed entities and
+ * unavailable states). A suffix-based states fallback supports minimal frontend
+ * objects without registry data. No other UPS integration is ever considered.
+ */
+function discoverUpsDevices(hass) {
+  if (!hass) return [];
+  const groups = new Map();
+  for (const entry of valueList(hass.entities)) {
+    const info = registryRoleInfo(entry);
+    if (!info) continue;
+    const deviceId = typeof entry.device_id === "string" ? entry.device_id : "";
+    const entryId = info.entryId || (typeof entry.config_entry_id === "string" ? entry.config_entry_id : "");
+    const key = deviceId ? `device:${deviceId}` : entryId ? `entry:${entryId}` : `states:${info.suffix || "primary"}`;
+    if (!groups.has(key)) groups.set(key, { id: deviceId || entryId || key.slice(7), deviceId, entryId, entities: {}, source: "registry" });
+    groups.get(key).entities[info.role] = info.entityId;
+  }
+  let candidates = Array.from(groups.entries())
+    .map(([key, group]) => ({
+      ...group,
+      key,
+      name: registryDeviceName(hass, group.deviceId) || OFFICIAL_MODEL,
+    }))
+    .filter((candidate) => Object.keys(candidate.entities).length > 0);
+
+  if (candidates.length === 0 && hass.states && typeof hass.states === "object") {
+    const states = hass.states;
+    const stateGroups = new Map();
+    for (const role of Object.keys(DEFAULT_ENTITIES)) {
+      const canonical = DEFAULT_ENTITIES[role];
+      for (const entityId of Object.keys(states)) {
+        if (!states[entityId]) continue;
+        if (entityId === canonical) {
+          if (!stateGroups.has("primary")) stateGroups.set("primary", {});
+          stateGroups.get("primary")[role] = canonical;
+          continue;
+        }
+        if (!entityId.startsWith(`${canonical}_`)) continue;
+        const suffix = entityId.slice(canonical.length + 1);
+        if (!/^[0-9]+$/.test(suffix)) continue;
+        if (!stateGroups.has(suffix)) stateGroups.set(suffix, {});
+        stateGroups.get(suffix)[role] = entityId;
+      }
+    }
+    candidates = Array.from(stateGroups.entries()).map(([suffix, entities]) => ({
+      id: `states:${suffix}`,
+      key: `states:${suffix}`,
+      deviceId: "",
+      entryId: "",
+      source: "states",
+      name: suffix === "primary" ? OFFICIAL_MODEL : `${OFFICIAL_MODEL} (${suffix})`,
+      entities,
+      suffix,
+    }));
+  }
+
+  candidates.sort((left, right) => {
+    const score = (candidate) => Object.entries(candidate.entities)
+      .filter(([role, entityId]) => DEFAULT_ENTITIES[role] === entityId).length;
+    const scoreDiff = score(right) - score(left);
+    if (scoreDiff !== 0) return scoreDiff;
+    const leftSuffix = left.source === "states" && left.suffix ? Number(left.suffix) : 0;
+    const rightSuffix = right.source === "states" && right.suffix ? Number(right.suffix) : 0;
+    if (leftSuffix !== rightSuffix) return leftSuffix - rightSuffix;
+    return String(left.key).localeCompare(String(right.key));
+  });
+  return candidates;
+}
+
+function selectUpsDevice(hass, config) {
+  const candidates = discoverUpsDevices(hass);
+  const requested = config && typeof config.device_id === "string" ? config.device_id.trim() : "";
+  if (requested) {
+    return {
+      candidates,
+      requested,
+      missing: !candidates.some((candidate) => candidate.id === requested),
+      selected: candidates.find((candidate) => candidate.id === requested) || null,
+    };
+  }
+  return { candidates, requested: "", missing: false, selected: candidates[0] || null };
+}
+
+function normalizeConfig(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("PowerWalker UPS card configuration must be an object");
+  }
+  const entities = {};
+  if (raw.entities && typeof raw.entities === "object" && !Array.isArray(raw.entities)) {
+    for (const role of Object.keys(DEFAULT_ENTITIES)) {
+      const value = raw.entities[role];
+      if (typeof value === "string" && value.trim()) {
+        entities[role] = value.trim();
+      }
+    }
+  }
+  const sections = {};
+  for (const section of SECTIONS) {
+    sections[section] = !(raw.sections && raw.sections[section] === false);
+  }
+  const name = typeof raw.name === "string" ? raw.name.trim() : "";
+  const deviceId = typeof raw.device_id === "string" ? raw.device_id.trim() : "";
+  return Object.assign({}, raw, {
+    type: `custom:${CARD_TYPE}`,
+    name,
+    device_id: deviceId,
+    entities,
+    sections,
+  });
+}
+
+/**
+ * Resolve current roles from the selected own-integration device or automatic
+ * discovery, then apply explicit manual overrides role by role. A missing
+ * selected device never falls back silently to another UPS.
+ */
+function resolveEntities(config, hass) {
+  const merged = {};
+  const selection = selectUpsDevice(hass, config);
+  if (selection.selected) {
+    Object.assign(merged, selection.selected.entities);
+  } else if (!selection.requested || !hass) {
+    Object.assign(merged, DEFAULT_ENTITIES);
+  }
+  if (config && config.entities) {
+    for (const role of Object.keys(DEFAULT_ENTITIES)) {
+      const value = config.entities[role];
+      if (typeof value === "string" && value.trim()) {
+        merged[role] = value.trim();
+      }
+    }
+  }
+  return merged;
+}
+
+function stateFor(hass, entityId) {
+  if (!hass || !hass.states || !entityId || typeof entityId !== "string") {
+    return undefined;
+  }
+  const stateObj = hass.states[entityId];
+  return stateObj && typeof stateObj === "object" ? stateObj : undefined;
+}
+
+function rawState(stateObj) {
+  if (!stateObj || stateObj.state === undefined || stateObj.state === null) {
+    return "";
+  }
+  return String(stateObj.state);
+}
+
+function stateStatus(stateObj) {
+  if (!stateObj) return "missing";
+  const raw = rawState(stateObj).toLowerCase();
+  if (raw === "unavailable") return "unavailable";
+  if (raw === "unknown") return "unknown";
+  if (raw === "") return "unknown";
+  return "ok";
+}
+
+function isEntityAvailable(stateObj) {
+  return stateStatus(stateObj) === "ok";
+}
+
+function numericState(stateObj) {
+  if (!isEntityAvailable(stateObj)) return null;
+  const raw = rawState(stateObj).trim();
+  if (!raw) return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
+}
+
+function formatNumber(value, decimals, lang) {
+  const locale = lang === "pl" ? "pl-PL" : "en-US";
+  try {
+    return new Intl.NumberFormat(locale, {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+      useGrouping: false,
+    }).format(value);
+  } catch (_err) {
+    return Number(value).toFixed(decimals);
+  }
+}
+
+function formatDuration(seconds, lang) {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) {
+    return UNKNOWN_VALUE;
+  }
+  const total = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  const parts = [];
+  if (hours > 0) parts.push(`${hours} ${t(lang, "duration.h")}`);
+  if (minutes > 0 || hours > 0) parts.push(`${minutes} ${t(lang, "duration.min")}`);
+  if (secs > 0 || parts.length === 0) parts.push(`${secs} ${t(lang, "duration.s")}`);
+  return parts.join(" ");
+}
+
+function formatDurationParts(seconds, lang) {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) {
+    return { primary: UNKNOWN_VALUE, secondary: "", text: UNKNOWN_VALUE };
+  }
+  const total = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  const hText = `${hours} ${t(lang, "duration.h")}`;
+  const mText = `${minutes} ${t(lang, "duration.min")}`;
+  const sText = `${secs} ${t(lang, "duration.s")}`;
+  const primary = hours > 0 ? (minutes > 0 ? `${hText} ${mText}` : hText) : mText;
+  const parts = [];
+  if (hours > 0) parts.push(hText);
+  if (minutes > 0 || hours > 0) parts.push(mText);
+  if (secs > 0 || parts.length === 0) parts.push(sText);
+  return { primary, secondary: sText, text: parts.join(" ") };
+}
+
+function formatRuntimeClock(seconds) {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) {
+    return { available: false, hours: "", minutes: "", seconds: "", text: UNKNOWN_VALUE };
+  }
+  const total = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  const hh = String(hours).padStart(2, "0");
+  const mm = String(minutes).padStart(2, "0");
+  const ss = String(secs).padStart(2, "0");
+  return { available: true, hours: hh, minutes: mm, seconds: ss, text: `${hh}:${mm}:${ss}` };
+}
+
+function runtimeSeconds(stateObj) {
+  if (!isEntityAvailable(stateObj)) return null;
+  const value = numericState(stateObj);
+  if (value === null) return null;
+  const attributes = stateObj.attributes || {};
+  const unit = String(attributes.unit_of_measurement || "s").toLowerCase();
+  if (unit === "min" || unit === "m" || unit === "minute" || unit === "minutes") return value * 60;
+  if (unit === "h" || unit === "hour" || unit === "hours") return value * 3600;
+  if (unit === "d" || unit === "day" || unit === "days") return value * 86400;
+  if (unit === "ms") return value / 1000;
+  return value;
+}
+
+function enumLabel(lang, family, token) {
+  const normalized = String(token || "").toLowerCase();
+  const key = `${family}.${normalized}`;
+  return hasString(lang, key) ? t(lang, key) : String(token || UNKNOWN_VALUE);
+}
+
+function formatRoleValue(role, stateObj, lang) {
+  const status = stateStatus(stateObj);
+  if (status !== "ok") return UNKNOWN_VALUE;
+
+  const attributes = stateObj.attributes || {};
+  const unitAttr = typeof attributes.unit_of_measurement === "string" && attributes.unit_of_measurement
+    ? attributes.unit_of_measurement
+    : "";
+
+  if (role === "mode") return enumLabel(lang, "mode", rawState(stateObj));
+  if (role === "topology") return enumLabel(lang, "topology", rawState(stateObj));
+  if (role === "battery_status") return enumLabel(lang, "battery_status", rawState(stateObj));
+  if (role === "battery_test_result") return enumLabel(lang, "battery_test_result", rawState(stateObj));
+  if (role === "abm_status") return enumLabel(lang, "abm_status", rawState(stateObj));
+  if (role === "load_segment_supported") {
+    const raw = rawState(stateObj).toLowerCase();
+    if (["on", "true", "1"].includes(raw)) return t(lang, "binary.supported");
+    if (["off", "false", "0"].includes(raw)) return t(lang, "binary.not_supported");
+    return rawState(stateObj) || UNKNOWN_VALUE;
+  }
+  if (["manufacturer", "model", "firmware", "serial_number"].includes(role)) {
+    const text = rawState(stateObj).trim();
+    return text || UNKNOWN_VALUE;
+  }
+  if (["input_phases", "output_phases", "input_source", "bypass_phases", "battery_cells", "load_segment_count"].includes(role)) {
+    const value = numericState(stateObj);
+    if (value === null) return rawState(stateObj) || UNKNOWN_VALUE;
+    return formatNumber(value, 0, lang);
+  }
+  if (role === "battery_runtime") {
+    return formatDuration(runtimeSeconds(stateObj), lang);
+  }
+  if (role === "battery_level" || role === "output_load" || /^output_load_[rst]$/.test(role)) {
+    const value = numericState(stateObj);
+    if (value === null) return UNKNOWN_VALUE;
+    return `${formatNumber(value, 0, lang)} ${unitAttr || "%"}`;
+  }
+  if (role === "temperature") {
+    const value = numericState(stateObj);
+    if (value === null) return UNKNOWN_VALUE;
+    return `${formatNumber(value, 1, lang)} ${unitAttr || "°C"}`;
+  }
+  if (
+    role === "battery_voltage_positive" ||
+    role === "battery_voltage_negative" ||
+    role === "bypass_voltage" ||
+    role === "nominal_output_voltage" ||
+    /^input_voltage_[rst]$/.test(role) ||
+    /^output_voltage_[rst]$/.test(role)
+  ) {
+    const value = numericState(stateObj);
+    if (value === null) return UNKNOWN_VALUE;
+    return `${formatNumber(value, 1, lang)} ${unitAttr || "V"}`;
+  }
+  if (role === "input_frequency" || role === "bypass_frequency" || role === "nominal_output_frequency") {
+    const value = numericState(stateObj);
+    if (value === null) return UNKNOWN_VALUE;
+    return `${formatNumber(value, 1, lang)} ${unitAttr || "Hz"}`;
+  }
+  if (/^output_current_[rst]$/.test(role)) {
+    const value = numericState(stateObj);
+    if (value === null) return UNKNOWN_VALUE;
+    return `${formatNumber(value, 1, lang)} ${unitAttr || "A"}`;
+  }
+  if (/^output_real_power_[rst]$/.test(role) || role === "rated_active_power") {
+    const value = numericState(stateObj);
+    if (value === null) return UNKNOWN_VALUE;
+    return `${formatNumber(value, 0, lang)} ${unitAttr || "W"}`;
+  }
+  if (/^output_apparent_power_[rst]$/.test(role) || role === "rated_apparent_power") {
+    const value = numericState(stateObj);
+    if (value === null) return UNKNOWN_VALUE;
+    return `${formatNumber(value, 0, lang)} ${unitAttr || "VA"}`;
+  }
+  return rawState(stateObj) || UNKNOWN_VALUE;
+}
+
+function binaryFaultState(stateObj, lang, kind) {
+  const status = stateStatus(stateObj);
+  if (status !== "ok") return { text: UNKNOWN_VALUE, tone: "neutral", known: false };
+  const raw = rawState(stateObj).toLowerCase();
+  if (["on", "true", "1", "fault", "error"].includes(raw)) {
+    return { text: t(lang, kind === "fan" ? "fan.fault" : "charger.fault"), tone: "danger", known: true };
+  }
+  if (["off", "false", "0", "ok", "normal"].includes(raw)) {
+    return { text: t(lang, kind === "fan" ? "fan.ok" : "charger.ok"), tone: "ok", known: true };
+  }
+  return { text: raw || UNKNOWN_VALUE, tone: "neutral", known: true };
+}
+
+function splitValueUnit(text) {
+  const raw = text === undefined || text === null ? "" : String(text);
+  const match = raw.match(/^(.*\S)\s+(%|°C|VA|Hz|V|A|W)$/);
+  if (match) return { valueText: match[1], unitText: match[2] };
+  return { valueText: raw || UNKNOWN_VALUE, unitText: "" };
+}
+
+function historyTimestampMs(record) {
+  if (!record || typeof record !== "object") return null;
+  for (const key of ["lu", "lc", "last_updated", "last_changed", "t"]) {
+    const raw = record[key];
+    if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
+      const milliseconds = raw > 100000000000 ? raw : raw * 1000;
+      if (Number.isFinite(milliseconds)) return milliseconds;
+    } else if (typeof raw === "string" && raw.trim()) {
+      const text = raw.trim();
+      const numeric = /^[0-9]+(?:\.[0-9]+)?$/.test(text) ? Number(text) : NaN;
+      const milliseconds = Number.isFinite(numeric) ? (numeric > 100000000000 ? numeric : numeric * 1000) : Date.parse(text);
+      if (Number.isFinite(milliseconds) && milliseconds > 0) return milliseconds;
+    }
+  }
+  return null;
+}
+
+function historyTemperatureValue(record) {
+  if (!record || typeof record !== "object") return { present: false, value: null };
+  let raw;
+  if (Object.prototype.hasOwnProperty.call(record, "s")) raw = record.s;
+  else if (Object.prototype.hasOwnProperty.call(record, "state")) raw = record.state;
+  else return { present: false, value: null };
+  if (typeof raw === "number") return { present: true, value: Number.isFinite(raw) ? raw : null };
+  if (typeof raw !== "string") return { present: true, value: null };
+  const text = raw.trim();
+  if (!text || ["unknown", "unavailable", "none", "null", "nan", "inf", "+inf", "-inf", "infinity", "+infinity", "-infinity"].includes(text.toLowerCase())) {
+    return { present: true, value: null };
+  }
+  const value = Number(text);
+  return { present: true, value: Number.isFinite(value) ? value : null };
+}
+
+/** Normalise only the requested entity's Recorder rows (compact or full). */
+function parseTemperatureHistory(response, entityId, startMs, endMs) {
+  let rows = [];
+  if (Array.isArray(response)) rows = response;
+  else if (response && typeof response === "object" && Array.isArray(response[entityId])) rows = response[entityId];
+  const result = [];
+  for (const record of rows) {
+    const parsed = historyTemperatureValue(record);
+    if (!parsed.present) continue;
+    const original = historyTimestampMs(record);
+    if (original === null || original > endMs) continue;
+    // include_start_time_state carries the state valid at range start. Its
+    // original last_updated may predate the query; anchor that observation at
+    // the start boundary without inventing an extra value.
+    const timestamp = Math.max(startMs, original);
+    if (timestamp < startMs || timestamp > endMs) continue;
+    result.push({ timestamp, value: parsed.value, valid: parsed.value !== null, originalTimestamp: original });
+  }
+  result.sort((left, right) => left.timestamp - right.timestamp || left.originalTimestamp - right.originalTimestamp);
+  return result;
+}
+
+/**
+ * Aggregate real Recorder rows into UTC-anchored five-minute arithmetic means.
+ * Invalid rows create gaps; missing buckets create gaps; no values are copied
+ * forward, interpolated or synthesised. At most the latest 48 samples remain.
+ */
+function aggregateTemperatureHistory(records, options = {}) {
+  const limit = Number.isFinite(options.limit) && options.limit > 0 ? Math.floor(options.limit) : TEMP_HISTORY_LIMIT;
+  const buckets = new Map();
+  for (const record of Array.isArray(records) ? records : []) {
+    if (!record || !Number.isFinite(record.timestamp)) continue;
+    const bucket = Math.floor(record.timestamp / TEMP_BUCKET_MS);
+    if (!buckets.has(bucket)) buckets.set(bucket, { sum: 0, count: 0, timestampSum: 0, invalid: false });
+    const entry = buckets.get(bucket);
+    if (record.valid && typeof record.value === "number" && Number.isFinite(record.value)) {
+      entry.sum += record.value;
+      entry.timestampSum += record.timestamp;
+      entry.count += 1;
+    } else {
+      entry.invalid = true;
+    }
+  }
+  const samples = [];
+  for (const [bucket, entry] of Array.from(buckets.entries()).sort((a, b) => a[0] - b[0])) {
+    if (entry.count === 0) continue;
+    samples.push({
+      bucket,
+      value: entry.sum / entry.count,
+      timestamp: entry.timestampSum / entry.count,
+      gapBefore: entry.invalid,
+      gapAfter: entry.invalid,
+    });
+  }
+  return samples.slice(-limit);
+}
+
+/**
+ * Time-scaled SVG paths for aggregated samples. X follows actual observation
+ * timestamps; Y auto-scales to the observed min/max with 3.5 units padding in
+ * the 100x40 viewBox, making small real changes visible. Discontinuities start
+ * a new subpath instead of connecting across missing data.
+ */
+function buildTemperatureSparkline(samples) {
+  const fmt = (value) => String(Math.round(value * 100) / 100);
+  const points = (Array.isArray(samples) ? samples : [])
+    .map((sample, index) => {
+      if (typeof sample === "number") return { value: sample, timestamp: index * TEMP_BUCKET_MS };
+      if (!sample || typeof sample !== "object") return null;
+      const value = typeof sample.value === "number" ? sample.value : NaN;
+      const timestamp = typeof sample.timestamp === "number" ? sample.timestamp : NaN;
+      if (!Number.isFinite(value) || !Number.isFinite(timestamp)) return null;
+      return {
+        value,
+        timestamp,
+        bucket: Number.isFinite(sample.bucket) ? sample.bucket : Math.floor(timestamp / TEMP_BUCKET_MS),
+        gapBefore: Boolean(sample.gapBefore),
+        gapAfter: Boolean(sample.gapAfter),
+      };
+    })
+    .filter(Boolean)
+    .sort((left, right) => left.timestamp - right.timestamp);
+  if (points.length === 0) {
+    return { line: "", area: "", dots: [], points: 0, segments: 0, flat: false, min: null, max: null };
+  }
+  const min = Math.min(...points.map((point) => point.value));
+  const max = Math.max(...points.map((point) => point.value));
+  const range = max - min;
+  const flat = range < 0.000000001;
+  const firstTs = points[0].timestamp;
+  const lastTs = points[points.length - 1].timestamp;
+  const span = lastTs - firstTs;
+  if (points.length === 1 || span <= 0) {
+    const coords = points.map((point) => ({ x: 50, y: flat ? 20 : 35.5 - ((point.value - min) / range) * 32 }));
+    return {
+      line: "",
+      area: "",
+      dots: coords.map(({ x, y }) => ({ x: fmt(x), y: fmt(y) })),
+      points: points.length,
+      segments: 0,
+      flat,
+      min,
+      max,
+    };
+  }
+  const coords = points.map((point) => ({
+    x: ((point.timestamp - firstTs) / span) * 100,
+    y: flat ? 20 : 35.5 - ((point.value - min) / range) * 32,
+    bucket: point.bucket,
+    gapBefore: point.gapBefore,
+    gapAfter: point.gapAfter,
+  }));
+  const segments = [];
+  let current = [];
+  for (let index = 0; index < coords.length; index += 1) {
+    const point = coords[index];
+    const previous = index > 0 ? coords[index - 1] : null;
+    const discontinuous = Boolean(previous) && (
+      point.gapBefore || previous.gapAfter || point.bucket - previous.bucket > 1 || point.bucket <= previous.bucket
+    );
+    if (discontinuous && current.length) {
+      segments.push(current);
+      current = [];
+    }
+    current.push(point);
+  }
+  if (current.length) segments.push(current);
+  const lineParts = [];
+  const areaParts = [];
+  const dots = [];
+  let drawnSegments = 0;
+  for (const segment of segments) {
+    if (segment.length < 2) {
+      dots.push({ x: fmt(segment[0].x), y: fmt(segment[0].y) });
+      continue;
+    }
+    drawnSegments += 1;
+    const line = segment.map((point, index) => `${index === 0 ? "M" : "L"}${fmt(point.x)} ${fmt(point.y)}`).join(" ");
+    lineParts.push(line);
+    const first = segment[0];
+    const last = segment[segment.length - 1];
+    areaParts.push(`${line} L${fmt(last.x)} 40 L${fmt(first.x)} 40 Z`);
+  }
+  return {
+    line: lineParts.join(" "),
+    area: areaParts.join(" "),
+    dots,
+    points: points.length,
+    segments: drawnSegments,
+    flat,
+    min,
+    max,
+  };
+}
+
+function loadGaugeBand(percent) {
+  if (typeof percent !== "number" || !Number.isFinite(percent)) return "unavailable";
+  if (percent <= 20) return "green";
+  if (percent <= 50) return "amber";
+  return "red";
+}
+
+function batteryTestDateText(stateObj) {
+  const attributes = stateObj && stateObj.attributes ? stateObj.attributes : null;
+  if (!attributes) return "";
+  for (const key of BATTERY_TEST_DATE_ATTRS) {
+    const raw = attributes[key];
+    if (typeof raw === "string") {
+      const text = raw.trim();
+      if (text) return text;
+    } else if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
+      const date = new Date(raw < 1000000000000 ? raw * 1000 : raw);
+      if (!Number.isNaN(date.getTime())) return date.toISOString().slice(0, 16).replace("T", " ");
+    }
+  }
+  return "";
+}
+
+function computePhaseCount(roleData) {
+  for (let index = PHASES.length - 1; index >= 0; index -= 1) {
+    const phase = PHASES[index];
+    const hasAny = PHASE_FAMILIES.some(
+      (family) => roleData[`${family}_${phase}`].status !== "missing"
+    );
+    if (hasAny) return index + 1;
+  }
+  return 1;
+}
+
+function computeViewModel(hass, config, lang) {
+  const deviceSelection = selectUpsDevice(hass, config);
+  const entities = resolveEntities(config, hass);
+  const roleData = {};
+  let existingCount = 0;
+  for (const role of Object.keys(DEFAULT_ENTITIES)) {
+    const entityId = entities[role];
+    const stateObj = stateFor(hass, entityId);
+    const status = stateStatus(stateObj);
+    if (status !== "missing") existingCount += 1;
+    const text = formatRoleValue(role, stateObj, lang);
+    const reading = splitValueUnit(text);
+    roleData[role] = {
+      role,
+      entityId,
+      stateObj,
+      status,
+      available: status === "ok",
+      text,
+      valueText: reading.valueText,
+      unitText: reading.unitText,
+    };
+  }
+
+  const noEntities = Boolean(hass) && existingCount === 0;
+  const coreRoles = ["mode", "battery_level", "battery_runtime", "output_load_r"];
+  const existingCore = coreRoles.filter((role) => roleData[role].status !== "missing");
+  const availableCore = existingCore.filter((role) => roleData[role].available);
+  const commError = !noEntities && existingCore.length > 0 && availableCore.length === 0;
+  const commWarningRole = roleData.warning_communication_lost;
+  const commWarningActive = Boolean(
+    commWarningRole && commWarningRole.available &&
+    ["on", "true", "1"].includes(rawState(commWarningRole.stateObj).toLowerCase())
+  );
+  const deviceUnavailable = commError || commWarningActive;
+
+  const rawModelText = roleData.model.available ? roleData.model.text.trim() : "";
+  const displayModel = commercialModelName(rawModelText) || rawModelText;
+  const configuredName = config && typeof config.name === "string" ? config.name.trim() : "";
+  const title = configuredName || displayModel || t(lang, "cardTitle");
+  const subtitle = "";
+
+  let connection = {
+    label: t(lang, "conn.unknown"),
+    tone: "neutral",
+    icon: "mdi:lan-pending",
+  };
+  if (!noEntities) {
+    if (deviceUnavailable) {
+      connection = { label: t(lang, "conn.lost"), tone: "danger", icon: "mdi:lan-disconnect" };
+    } else if (availableCore.length > 0 && deviceSelection.selected) {
+      // Connected requires a selected device from this card's own integration;
+      // manually mapped third-party states alone never assert UPS connectivity.
+      connection = { label: t(lang, "conn.connected"), tone: "ok", icon: "mdi:lan-connect" };
+    }
+  }
+
+  const modeState = roleData.mode.available ? rawState(roleData.mode.stateObj).toLowerCase() : "";
+  let statusLabel = t(lang, "status.unknown");
+  let statusTone = "neutral";
+  let statusIcon = "mdi:help-circle-outline";
+  let statusHelper = t(lang, "status.desc_unknown");
+  if (commError) {
+    statusLabel = t(lang, "status.comm_error");
+    statusTone = "danger";
+    statusIcon = "mdi:lan-disconnect";
+    statusHelper = t(lang, "status.desc_comm_error");
+  } else if (roleData.mode.available) {
+    if (modeState === "line") {
+      statusLabel = t(lang, "status.mode_line");
+      statusTone = "ok";
+      statusIcon = "mdi:transmission-tower";
+      statusHelper = t(lang, "status.desc_line");
+    } else if (modeState === "battery") {
+      statusLabel = t(lang, "status.mode_battery");
+      statusTone = "warn";
+      statusIcon = "mdi:battery-alert";
+      statusHelper = t(lang, "status.desc_battery");
+    } else if (modeState === "bypass") {
+      statusLabel = t(lang, "status.mode_bypass");
+      statusTone = "warn";
+      statusIcon = "mdi:swap-horizontal";
+      statusHelper = t(lang, "status.desc_bypass");
+    } else if (modeState === "battery_test") {
+      statusLabel = t(lang, "status.mode_battery_test");
+      statusTone = "info";
+      statusIcon = "mdi:progress-clock";
+      statusHelper = t(lang, "status.desc_battery_test");
+    } else if (modeState === "eco") {
+      statusLabel = enumLabel(lang, "mode", modeState);
+      statusTone = "info";
+      statusIcon = "mdi:leaf";
+      statusHelper = t(lang, "status.desc_other");
+    } else if (["power_on", "stand_by", "reserve", "converter"].includes(modeState)) {
+      statusLabel = enumLabel(lang, "mode", modeState);
+      statusTone = "info";
+      statusIcon = "mdi:power-plug";
+      statusHelper = t(lang, "status.desc_other");
+    } else {
+      statusLabel = enumLabel(lang, "mode", modeState);
+      statusTone = "warn";
+      statusIcon = "mdi:power-plug-off";
+      statusHelper = t(lang, "status.desc_other");
+    }
+  } else if (roleData.mode.status === "unavailable" || roleData.mode.status === "unknown") {
+    statusLabel = t(lang, "status.unavailable");
+    statusHelper = t(lang, "status.desc_unavailable");
+  }
+  const workTone = roleData.mode.available
+    ? (modeState === "line" ? "ok" : (modeState === "battery" ? "danger" : "neutral"))
+    : "neutral";
+  const workMode = { label: statusLabel, tone: workTone, state: roleData.mode.available ? modeState : "" };
+
+  const activeWarningSet = new Set(
+    WARNING_ROLES.filter((role) => {
+      const stateObj = roleData[role].stateObj;
+      return isEntityAvailable(stateObj) && ["on", "true", "1"].includes(rawState(stateObj).toLowerCase());
+    })
+  );
+  const activeWarnings = WARNING_ROLES.filter((role) => activeWarningSet.has(role));
+  const warningsPresent = WARNING_ROLES.some((role) => roleData[role].status !== "missing");
+  const warningsAnyAvailable = WARNING_ROLES.some((role) => roleData[role].available);
+  const warningsAllAvailable = warningsPresent && WARNING_ROLES.every(
+    (role) => roleData[role].status === "missing" || roleData[role].available
+  );
+  let warningSummary;
+  if (!warningsPresent || !warningsAnyAvailable) {
+    warningSummary = t(lang, "warnings.unavailable");
+  } else if (activeWarnings.length === 0) {
+    warningSummary = t(lang, "warnings.none");
+  } else {
+    warningSummary = t(lang, "warnings.active_count", { count: activeWarnings.length });
+  }
+
+  const batteryLevel = numericState(roleData.battery_level.stateObj);
+  const batteryStatusState = roleData.battery_status.stateObj;
+  const batteryStatusRaw = roleData.battery_status.available
+    ? rawState(batteryStatusState).toLowerCase()
+    : "";
+  let batteryStatusTone = "neutral";
+  if (["normal", "charge", "float", "rest"].includes(batteryStatusRaw)) batteryStatusTone = "ok";
+  else if (["reserve", "discharging"].includes(batteryStatusRaw)) batteryStatusTone = "warn";
+  else if (["low", "depleted", "failure"].includes(batteryStatusRaw)) batteryStatusTone = "danger";
+  if (activeWarningSet.has("warning_low_battery")) batteryStatusTone = "danger";
+  else if (batteryStatusTone === "neutral" && modeState === "battery") batteryStatusTone = "warn";
+
+  let batteryStatusDescription;
+  if (batteryLevel === null) {
+    batteryStatusDescription = t(lang, "battery_desc.unavailable");
+  } else if (
+    activeWarningSet.has("warning_low_battery") &&
+    !["low", "depleted", "failure"].includes(batteryStatusRaw)
+  ) {
+    batteryStatusDescription = t(lang, "battery_desc.low_warning");
+  } else if (batteryStatusRaw && hasString(lang, `battery_desc.${batteryStatusRaw}`)) {
+    batteryStatusDescription = t(lang, `battery_desc.${batteryStatusRaw}`);
+  } else {
+    batteryStatusDescription = roleData.battery_status.available
+      ? roleData.battery_status.text
+      : t(lang, "status.unavailable");
+  }
+
+  const batteryDefaultUnit = (roleData.battery_level.stateObj && roleData.battery_level.stateObj.attributes && roleData.battery_level.stateObj.attributes.unit_of_measurement) || "%";
+  const battery = {
+    text: roleData.battery_level.text,
+    level: batteryLevel,
+    pct: batteryLevel === null ? null : Math.max(0, Math.min(100, batteryLevel)),
+    valueText: batteryLevel === null ? UNKNOWN_VALUE : formatNumber(batteryLevel, 0, lang),
+    unitText: batteryLevel === null ? "" : String(batteryDefaultUnit),
+    statusLabel: roleData.battery_status.text,
+    statusDescription: batteryStatusDescription,
+    statusRaw: batteryStatusRaw,
+    statusTone: batteryStatusTone,
+    tone: batteryLevel === null ? "neutral" : (batteryStatusTone === "neutral" ? "accent" : batteryStatusTone),
+    available: batteryLevel !== null,
+  };
+
+  const batteryTestInfo = roleData.battery_test_result;
+  const batteryTestRaw = batteryTestInfo.available ? rawState(batteryTestInfo.stateObj).toLowerCase() : "";
+  let batteryTestTone = "neutral";
+  if (batteryTestInfo.available) {
+    if (["no_failure", "ok"].includes(batteryTestRaw)) batteryTestTone = "ok";
+    else if (["failure_or_warning", "failure", "failed"].includes(batteryTestRaw)) batteryTestTone = "danger";
+  }
+  const batteryTest = {
+    raw: batteryTestRaw,
+    tone: batteryTestTone,
+    available: batteryTestInfo.available,
+    text: batteryTestInfo.text,
+    dateText: batteryTestDateText(batteryTestInfo.stateObj),
+  };
+
+  const runtimeSecs = runtimeSeconds(roleData.battery_runtime.stateObj);
+  const runtimeParts = formatDurationParts(runtimeSecs, lang);
+  const runtimeText = runtimeParts.secondary
+    ? `${runtimeParts.primary} ${runtimeParts.secondary}`
+    : runtimeParts.primary;
+  const runtimeClock = formatRuntimeClock(runtimeSecs);
+  const runtime = {
+    text: runtimeText,
+    primary: runtimeParts.primary,
+    secondary: runtimeParts.secondary,
+    seconds: runtimeSecs,
+    clock: runtimeClock,
+    clockText: runtimeClock.text,
+    hoursText: runtimeClock.hours,
+    minutesText: runtimeClock.minutes,
+    secondsText: runtimeClock.seconds,
+  };
+
+  const loadState = roleData.output_load_r.stateObj;
+  const loadPercent = numericState(loadState);
+  const loadDefaultUnit = (loadState && loadState.attributes && loadState.attributes.unit_of_measurement) || "%";
+  const loadClamped = loadPercent === null ? null : Math.max(0, Math.min(100, loadPercent));
+  const overloadActive = activeWarningSet.has("warning_overload") || activeWarningSet.has("warning_overload_warning");
+  const loadWarningLabel = activeWarningSet.has("warning_overload")
+    ? t(lang, "label.warning_overload")
+    : activeWarningSet.has("warning_overload_warning")
+      ? t(lang, "label.warning_overload_warning")
+      : "";
+  const load = {
+    text: roleData.output_load_r.text,
+    percent: loadPercent,
+    pct: loadClamped,
+    activeTicks: loadClamped === null ? 0 : Math.round((loadClamped / 100) * GAUGE_TICKS),
+    valueText: loadPercent === null ? UNKNOWN_VALUE : formatNumber(loadPercent, 0, lang),
+    unitText: loadPercent === null ? "" : String(loadDefaultUnit),
+    tone: overloadActive ? "danger" : "normal",
+    gaugeBand: loadGaugeBand(loadPercent),
+    warning: overloadActive,
+    warningLabel: loadWarningLabel,
+    available: loadPercent !== null,
+  };
+
+  const phaseCount = Math.max(1, Math.min(3, computePhaseCount(roleData) || 1));
+  let voltagePhase = "r";
+  for (const phase of PHASES) {
+    if (["input_voltage", "output_voltage"].some((family) => roleData[`${family}_${phase}`].status !== "missing")) {
+      voltagePhase = phase;
+      break;
+    }
+  }
+  function buildVoltagePart(role) {
+    const info = roleData[role];
+    const value = numericState(info.stateObj);
+    const attributes = (info.stateObj && info.stateObj.attributes) || {};
+    return {
+      role,
+      text: info.text,
+      value,
+      valueText: value === null ? UNKNOWN_VALUE : formatNumber(value, 1, lang),
+      unitText: value === null ? "" : String(attributes.unit_of_measurement || "V"),
+      pct: null,
+      available: value !== null,
+    };
+  }
+  const voltageInput = buildVoltagePart(`input_voltage_${voltagePhase}`);
+  const voltageOutput = buildVoltagePart(`output_voltage_${voltagePhase}`);
+  const maxVoltage = Math.max(voltageInput.value === null ? 0 : voltageInput.value, voltageOutput.value === null ? 0 : voltageOutput.value);
+  const scaleMax = Math.max(250, Math.ceil(maxVoltage / 50) * 50);
+  voltageInput.pct = voltageInput.value === null ? null : Math.max(0, Math.min(100, (voltageInput.value / scaleMax) * 100));
+  voltageOutput.pct = voltageOutput.value === null ? null : Math.max(0, Math.min(100, (voltageOutput.value / scaleMax) * 100));
+  const voltageUnit = voltageInput.unitText || voltageOutput.unitText || "V";
+  const voltage = {
+    phase: voltagePhase,
+    input: voltageInput,
+    output: voltageOutput,
+    scaleMax,
+    scaleText: `${formatNumber(scaleMax, 0, lang)} ${voltageUnit}`,
+  };
+
+  function buildPowerPart(role, ratedRole, fallbackUnit) {
+    const info = roleData[role];
+    const value = numericState(info.stateObj);
+    const ratedInfo = roleData[ratedRole];
+    const rated = numericState(ratedInfo.stateObj);
+    const attributes = (info.stateObj && info.stateObj.attributes) || {};
+    const unit = attributes.unit_of_measurement || fallbackUnit;
+    const ratedAttributes = (ratedInfo.stateObj && ratedInfo.stateObj.attributes) || {};
+    const ratedUnit = ratedAttributes.unit_of_measurement || unit;
+    return {
+      role,
+      ratedRole,
+      text: info.text,
+      value,
+      valueText: value === null ? UNKNOWN_VALUE : formatNumber(value, 0, lang),
+      unitText: value === null ? "" : String(unit),
+      pct: value !== null && rated !== null && rated > 0
+        ? Math.max(0, Math.min(100, (value / rated) * 100))
+        : null,
+      rated,
+      maxText: rated !== null ? `${formatNumber(rated, 0, lang)} ${ratedUnit}` : UNKNOWN_VALUE,
+      zeroText: `0 ${unit}`,
+      available: value !== null,
+    };
+  }
+  const power = {
+    real: buildPowerPart("output_real_power_r", "rated_active_power", "W"),
+    apparent: buildPowerPart("output_apparent_power_r", "rated_apparent_power", "VA"),
+  };
+
+  const frequency = {
+    input: { role: "input_frequency", text: roleData.input_frequency.text, available: roleData.input_frequency.available },
+    bypass: { role: "bypass_frequency", text: roleData.bypass_frequency.text, available: roleData.bypass_frequency.available },
+  };
+
+  const overtempState = roleData.warning_overtemperature.stateObj;
+  const temperatureValue = numericState(roleData.temperature.stateObj);
+  const temperatureAttributes = (roleData.temperature.stateObj && roleData.temperature.stateObj.attributes) || {};
+  let temperatureStatus = {
+    text: UNKNOWN_VALUE,
+    tone: "neutral",
+    known: false,
+    available: temperatureValue !== null,
+    value: temperatureValue,
+    valueText: temperatureValue === null ? UNKNOWN_VALUE : formatNumber(temperatureValue, 1, lang),
+    unitText: temperatureValue === null ? "" : String(temperatureAttributes.unit_of_measurement || "°C"),
+    entityId: roleData.temperature.entityId,
+  };
+  if (roleData.temperature.available && isEntityAvailable(overtempState)) {
+    const raw = rawState(overtempState).toLowerCase();
+    if (["on", "true", "1"].includes(raw)) {
+      temperatureStatus.text = t(lang, "label.warning_overtemperature");
+      temperatureStatus.tone = "danger";
+      temperatureStatus.known = true;
+    } else if (["off", "false", "0"].includes(raw)) {
+      temperatureStatus.text = t(lang, "status.ok");
+      temperatureStatus.tone = "ok";
+      temperatureStatus.known = true;
+    }
+  }
+
+  const problemWarnings = activeWarnings.filter((role) => !INFO_WARNINGS.has(role));
+  const infoWarnings = activeWarnings.filter((role) => INFO_WARNINGS.has(role));
+  const batteryCritical = ["low", "depleted", "failure"].includes(batteryStatusRaw);
+  const batteryAlertActive = batteryCritical && !activeWarningSet.has("warning_low_battery");
+  const batteryAlertLabel = batteryAlertActive
+    ? (hasString(lang, `battery_desc.${batteryStatusRaw}`)
+      ? t(lang, `battery_desc.${batteryStatusRaw}`)
+      : t(lang, "status.unavailable"))
+    : "";
+  const alerts = [];
+  if (commError) {
+    alerts.push({
+      key: "comm",
+      severity: "danger",
+      icon: "mdi:lan-disconnect",
+      label: t(lang, "comm.title"),
+      helper: t(lang, "comm.body"),
+    });
+  }
+  for (const role of problemWarnings) {
+    alerts.push({
+      key: role,
+      severity: "danger",
+      icon: WARNING_ICONS[role] || "mdi:alert-outline",
+      label: t(lang, `label.${role}`),
+      helper: "",
+    });
+  }
+  if (batteryAlertActive) {
+    alerts.push({
+      key: "battery",
+      severity: "danger",
+      icon: "mdi:battery-alert",
+      label: batteryAlertLabel,
+      helper: t(lang, "overall.battery_problem_helper"),
+    });
+  }
+  for (const role of infoWarnings) {
+    alerts.push({
+      key: role,
+      severity: "info",
+      icon: WARNING_ICONS[role] || "mdi:information-outline",
+      label: t(lang, `label.${role}`),
+      helper: "",
+    });
+  }
+
+  return {
+    lang,
+    entities,
+    deviceSelection,
+    roleData,
+    noEntities,
+    commError,
+    title,
+    subtitle,
+    displayModel,
+    rawModel: rawModelText,
+    status: { label: statusLabel, helper: statusHelper, tone: statusTone, icon: statusIcon },
+    connection,
+    workMode,
+    battery,
+    batteryTest,
+    runtime,
+    load,
+    voltage,
+    power,
+    frequency,
+    temperatureStatus,
+    phaseCount,
+    fan: binaryFaultState(roleData.warning_fan_lock.stateObj, lang, "fan"),
+    charger: binaryFaultState(roleData.warning_charger_fault.stateObj, lang, "charger"),
+    activeWarnings,
+    warningSummary,
+    warningsPresent,
+    warningsAnyAvailable,
+    warningsAllAvailable,
+    alerts,
+    hasAlerts: alerts.length > 0,
+    batteryAlertActive,
+    batteryAlertLabel,
+  };
+}
+
+/* ------------------------------------------------------------------------- */
+/*                                Styles                                     */
+/* ------------------------------------------------------------------------- */
+
+const STYLES = `
+:host {
+  display: block;
+  /* Public Home Assistant + optional Halcyon tokens, resolved at runtime from the active theme. */
+  --pw-font: var(--ha-font-family-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  --pw-font-heading: var(--ha-font-family-heading, var(--ha-font-family-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif));
+  --pw-font-display: var(--halcyon-font-display, var(--ha-font-family-heading, var(--pw-font-heading)));
+  --pw-font-number: var(--halcyon-number-font, var(--halcyon-num-font, var(--pw-font-display)));
+  --pw-font-label: var(--halcyon-label-font, var(--pw-font));
+  --pw-fw-body: var(--ha-font-weight-normal, var(--ha-font-weight-body, 400));
+  --pw-fw-medium: var(--ha-font-weight-medium, 500);
+  --pw-fw-semibold: var(--ha-font-weight-semibold, var(--ha-font-weight-bold, 600));
+  --pw-fw-bold: var(--ha-font-weight-bold, 620);
+  --pw-number-weight: var(--halcyon-number-weight, var(--halcyon-num-weight, var(--pw-fw-bold)));
+  --pw-weight-shift: var(--halcyon-weight-shift, 0);
+  --pw-lh-condensed: var(--ha-line-height-condensed, 1.2);
+  --pw-lh-normal: var(--ha-line-height-normal, 1.5);
+  --pw-fs-xs: var(--ha-font-size-xs, 10px);
+  --pw-fs-s: var(--ha-font-size-s, 12px);
+  --pw-fs-m: var(--ha-font-size-m, 14px);
+  --pw-fs-l: var(--ha-font-size-l, 16px);
+  --pw-fs-xl: var(--ha-font-size-xl, 20px);
+  --pw-fs-4xl: var(--ha-font-size-4xl, 32px);
+  --pw-round: var(--halcyon-round, 1);
+  --pw-display-spacing: var(--halcyon-display-spacing, -0.02em);
+  --pw-num-spacing: var(--halcyon-num-spacing, -0.02em);
+  --pw-label-spacing: var(--halcyon-label-spacing, 0.05em);
+  --pw-card-bg: var(--ha-card-background, var(--card-background-color, #ffffff));
+  --pw-card-border: var(--ha-card-border-color, var(--halcyon-line, var(--divider-color, rgba(15, 23, 42, 0.14))));
+  --pw-card-border-width: var(--ha-card-border-width, var(--halcyon-line-width, 1px));
+  --pw-shadow: var(--ha-card-box-shadow, var(--halcyon-card-shadow, none));
+  --pw-surface: var(--halcyon-surface, var(--ha-card-background, var(--card-background-color, #ffffff)));
+  --pw-surface-2: var(--halcyon-surface-2, color-mix(in srgb, var(--primary-text-color, #1b1f24) 6%, var(--ha-card-background, var(--card-background-color, #ffffff))));
+  --pw-surface-3: var(--halcyon-surface-3, color-mix(in srgb, var(--primary-text-color, #1b1f24) 12%, var(--ha-card-background, var(--card-background-color, #ffffff))));
+  --pw-text: var(--halcyon-text, var(--primary-text-color, #1b1f24));
+  --pw-text-strong: var(--halcyon-strong, var(--pw-text));
+  --pw-text-2: var(--halcyon-text-2, var(--primary-text-color, var(--secondary-text-color, #363d4b)));
+  --pw-muted: var(--halcyon-muted, var(--secondary-text-color, #4b5563));
+  --pw-line: var(--halcyon-line, var(--ha-card-border-color, var(--divider-color, rgba(15, 23, 42, 0.14))));
+  --pw-line-width: var(--halcyon-line-width, var(--ha-card-border-width, 1px));
+  --pw-card-radius: var(--ha-card-border-radius, 22px);
+  --pw-panel-radius: calc(var(--ha-card-border-radius, 22px) * 0.82);
+  --pw-tile-radius: var(--pw-panel-radius);
+  --pw-radius-sm: calc(var(--ha-card-border-radius, 22px) * 0.55);
+  --pw-pill: var(--halcyon-pill, 999px);
+  --pw-circle: var(--halcyon-circle, 50%);
+  --pw-pad: var(--halcyon-pad, 1);
+  --pw-gap: var(--halcyon-gap, 1);
+  --pw-accent: var(--halcyon-accent, var(--primary-color, var(--accent-color, #3b6fd8)));
+  --pw-on-accent: var(--halcyon-ink, var(--text-primary-color, #ffffff));
+  --pw-ok: var(--halcyon-green, var(--success-color, #1b7f4b));
+  --pw-warn: var(--halcyon-warn-text, var(--halcyon-orange, var(--warning-color, #8a5a00)));
+  --pw-danger: var(--halcyon-red, var(--error-color, #b3261e));
+  --pw-info: var(--halcyon-cyan, var(--info-color, #0b6bcb));
+  --pw-track: var(--halcyon-surface-3, color-mix(in srgb, var(--primary-text-color, #1b1f24) 16%, var(--ha-card-background, var(--card-background-color, #ffffff))));
+  --pw-tile-shadow: var(--halcyon-tile-shadow, none);
+  color: var(--pw-text);
+  font-family: var(--pw-font);
+  font-size: var(--pw-fs-m);
+  font-weight: var(--pw-fw-body);
+  line-height: var(--pw-lh-normal);
+  -webkit-font-smoothing: antialiased;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; margin: 0; }
+
+ha-card.pw-card {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  container-type: inline-size;
+  overflow: hidden;
+  background: var(--pw-card-bg);
+  color: var(--pw-text);
+  border: var(--pw-card-border-width) solid var(--pw-card-border);
+  border-radius: var(--pw-card-radius);
+  box-shadow: var(--pw-shadow);
+  font-family: var(--pw-font);
+  font-size: var(--pw-fs-m);
+  font-weight: var(--pw-fw-body);
+  line-height: var(--pw-lh-normal);
+}
+
+.pw-root {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  min-width: 0;
+  padding: calc(22px * var(--pw-pad));
+}
+
+/* Header: title box and status top row mirrored from WANAS Adaptive (card-header / top-row) */
+.pw-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+  min-height: 48px;
+  margin: 0 0 12px;
+}
+.pw-title {
+  margin: 0;
+  min-width: 0;
+  flex: 1 1 auto;
+  color: var(--primary-text-color, var(--pw-text));
+  font-family: var(--pw-font-heading);
+  font-size: var(--pw-fs-xl);
+  font-weight: var(--pw-fw-medium);
+  line-height: var(--pw-lh-condensed);
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+.pw-top-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: clamp(2px, 1.3cqw, 8px);
+  flex-wrap: nowrap;
+  min-width: 0;
+  padding: 0;
+  margin: 0 0 16px;
+  border-bottom: 0;
+  font-size: calc(var(--pw-fs-m) * 0.9285714286);
+}
+.pw-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(4px, 1.4cqw, 6px);
+  height: 28px;
+  min-height: 28px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 clamp(3px, 2.1cqw, 11px);
+  margin: 0;
+  border: 0;
+  border-radius: calc(var(--pw-pill) * var(--pw-round));
+  background: var(--pw-surface-2);
+  box-shadow: none;
+  color: var(--pw-muted);
+  font-family: var(--pw-font);
+  font-size: clamp(var(--pw-fs-xs), 4.3cqw, calc(var(--pw-fs-m) * 0.9285714286));
+  font-weight: var(--pw-fw-body);
+  line-height: var(--pw-lh-condensed);
+  white-space: nowrap;
+}
+.pw-pill-dot {
+  flex: none;
+  width: clamp(4px, 1.4cqw, 6px);
+  height: clamp(4px, 1.4cqw, 6px);
+  border-radius: 50%;
+  background: var(--pw-muted);
+}
+.pw-connection[data-tone="ok"] .pw-pill-dot,
+.pw-work-status[data-tone="ok"] .pw-pill-dot { background: var(--success-color, var(--state-active-color, var(--pw-ok))); }
+.pw-connection[data-tone="danger"] { color: color-mix(in srgb, var(--error-color, var(--pw-danger)) 55%, var(--pw-text)); }
+.pw-connection[data-tone="danger"] .pw-pill-dot,
+.pw-work-status[data-tone="danger"] .pw-pill-dot { background: var(--error-color, var(--pw-danger)); }
+.pw-connection[data-tone="danger"] .pw-conn-text { font-weight: calc(var(--pw-fw-medium) + var(--pw-weight-shift)); }
+.pw-conn-text,
+.pw-work-text { min-width: 0; color: inherit; overflow-wrap: normal; }
+
+.pw-content {
+  display: flex;
+  flex-direction: column;
+  gap: calc(14px * var(--pw-gap));
+  min-width: 0;
+}
+.pw-section {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10px * var(--pw-gap));
+  min-width: 0;
+}
+
+.pw-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  --mdc-icon-size: 18px;
+  line-height: 0;
+}
+.pw-icon-sm { width: 15px; height: 15px; --mdc-icon-size: 15px; }
+.pw-icon-lg { width: 22px; height: 22px; --mdc-icon-size: 22px; }
+
+.pw-tile-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--pw-muted);
+  font-family: var(--pw-font-label);
+  font-size: var(--pw-fs-m);
+  font-weight: calc(var(--pw-fw-medium) + var(--pw-weight-shift));
+  line-height: 1.25;
+}
+.pw-tile-head .pw-icon { color: currentColor; }
+.pw-tile-name { min-width: 0; overflow-wrap: anywhere; }
+
+/* Active alerts only: no success/empty component */
+.pw-alerts { display: flex; flex-direction: column; gap: calc(8px * var(--pw-gap)); min-width: 0; }
+.pw-alert-list { display: flex; flex-direction: column; gap: calc(8px * var(--pw-gap)); min-width: 0; }
+.pw-alert-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: calc(9px * var(--pw-pad)) calc(11px * var(--pw-pad));
+  border: 0;
+  border-radius: var(--pw-tile-radius);
+  background: var(--pw-surface-2);
+  color: var(--pw-text);
+  box-shadow: none;
+  text-align: left;
+}
+.pw-alert-item[data-severity="danger"] { order: 1; background: color-mix(in srgb, var(--pw-danger) 10%, var(--pw-surface-2)); }
+.pw-alert-item[data-severity="info"] { order: 3; background: color-mix(in srgb, var(--pw-info) 10%, var(--pw-surface-2)); }
+.pw-alert-item[data-severity="warn"] { order: 2; background: color-mix(in srgb, var(--pw-warn) 10%, var(--pw-surface-2)); }
+.pw-alert-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-top: 1px; color: var(--pw-muted); }
+.pw-alert-icon .pw-icon { width: 19px; height: 19px; --mdc-icon-size: 19px; }
+.pw-alert-item[data-severity="danger"] .pw-alert-icon { color: var(--pw-danger); }
+.pw-alert-item[data-severity="info"] .pw-alert-icon { color: var(--pw-info); }
+.pw-alert-item[data-severity="warn"] .pw-alert-icon { color: var(--pw-warn); }
+.pw-alert-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.pw-alert-label {
+  color: var(--pw-text);
+  font-family: var(--pw-font-label);
+  font-size: var(--pw-fs-m);
+  font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift));
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.pw-alert-helper {
+  color: var(--pw-text);
+  font-size: var(--pw-fs-s);
+  font-weight: var(--pw-fw-body);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* Shared tile surfaces: compact, borderless, theme-derived radius and shadow */
+.pw-load-tile,
+.pw-battery-tile,
+.pw-runtime-tile,
+.pw-metric-tile {
+  position: relative;
+  appearance: none;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-radius: var(--pw-tile-radius);
+  background: var(--pw-surface-2);
+  color: var(--pw-text);
+  box-shadow: var(--pw-tile-shadow);
+  text-align: left;
+  cursor: pointer;
+  container-type: inline-size;
+  transition: background-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease, transform 0.12s ease;
+}
+.pw-load-tile:hover:not(:disabled),
+.pw-battery-tile:hover:not(:disabled),
+.pw-runtime-tile:hover:not(:disabled),
+.pw-metric-tile:hover:not(:disabled) { background: var(--pw-surface-3); }
+.pw-load-tile:active:not(:disabled),
+.pw-battery-tile:active:not(:disabled),
+.pw-runtime-tile:active:not(:disabled),
+.pw-metric-tile:active:not(:disabled) { transform: scale(0.98); }
+.pw-load-tile:disabled,
+.pw-battery-tile:disabled,
+.pw-runtime-tile:disabled,
+.pw-metric-tile:disabled { cursor: default; }
+
+/* Main visual row: load + battery, runtime full-width below */
+.pw-visual-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(8px, 2.2cqw, 12px);
+  align-items: stretch;
+  min-width: 0;
+}
+
+/* Load tile — WANAS Adaptive "Sprawność odzysku" pattern: label top-left, large value bottom-left, 24-tick gauge right */
+.pw-load-tile {
+  --pw-gauge-level: var(--success-color, var(--pw-ok));
+  --pw-gauge-active: var(--pw-gauge-level);
+  --pw-gauge-idle: color-mix(in srgb, var(--pw-gauge-level) 58%, black);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-content: space-between;
+  align-items: center;
+  column-gap: clamp(4px, 2cqw, 6px);
+  row-gap: 6px;
+  min-height: 132px;
+  padding: calc(11px * var(--pw-pad)) calc(13px * var(--pw-pad));
+  border: 1px solid transparent;
+  overflow: hidden;
+}
+.pw-load-tile[data-gauge-band="green"] { --pw-gauge-level: var(--success-color, var(--pw-ok)); }
+.pw-load-tile[data-gauge-band="amber"] { --pw-gauge-level: var(--warning-color, var(--pw-warn)); }
+.pw-load-tile[data-gauge-band="red"] { --pw-gauge-level: var(--error-color, var(--pw-danger)); }
+.pw-load-tile[data-gauge-band="unavailable"],
+.pw-load-tile[data-state="unavailable"] { --pw-gauge-level: var(--pw-muted); }
+.pw-load-tile .pw-tile-head {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: start;
+  color: var(--pw-muted);
+  font-family: var(--pw-font);
+  font-size: var(--pw-fs-m);
+  font-weight: calc(500 + var(--pw-weight-shift));
+  line-height: var(--pw-lh-condensed);
+}
+.pw-load-tile .pw-tile-name { overflow-wrap: normal; }
+.pw-load-reading {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: end;
+  display: inline-flex;
+  align-items: baseline;
+  gap: clamp(2px, 1cqw, 3px);
+  min-width: 0;
+  color: var(--pw-text);
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pw-load-value {
+  color: inherit;
+  font-family: var(--pw-font-display);
+  font-size: clamp(calc(var(--pw-fs-xl) * 1.05), 20cqw, var(--pw-fs-4xl, 32px));
+  font-weight: calc(700 + var(--pw-weight-shift));
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.pw-load-unit {
+  margin-left: 0;
+  color: var(--pw-muted);
+  font-family: var(--pw-font);
+  font-size: clamp(var(--pw-fs-s), 10cqw, calc(var(--pw-fs-m) * 1.0714285714));
+  font-weight: calc(600 + var(--pw-weight-shift));
+  line-height: 1;
+}
+.pw-load-tile[data-state="unavailable"] .pw-load-value { color: var(--pw-muted); font-weight: var(--pw-fw-body); }
+.pw-gauge-wrap {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  justify-self: end;
+  display: grid;
+  place-items: center;
+  width: clamp(36px, 38cqw, 56px);
+  max-width: 100%;
+  aspect-ratio: 1;
+  color: var(--pw-gauge-active);
+}
+.pw-gauge-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pw-gauge-tick {
+  fill: none;
+  stroke: var(--pw-gauge-idle);
+  stroke-width: 5;
+  stroke-linecap: round;
+  transition: stroke 0.25s ease;
+}
+.pw-gauge-tick.is-on { stroke: var(--pw-gauge-active); }
+.pw-load-warning {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--pw-text);
+  font-size: var(--pw-fs-s);
+  font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift));
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.pw-load-warning .pw-icon { color: var(--pw-danger); }
+
+/* Battery tile — WANAS-style liquid well below the clear header, visible animated surface waves */
+.pw-battery-tile {
+  --pw-battery-tint: var(--pw-ok);
+  --pw-battery-fill-top: calc(11px * var(--pw-pad) + var(--pw-fs-m) * 1.25 + 6px);
+  --pw-battery-wave-a: color-mix(in srgb, var(--pw-battery-tint) 24%, transparent);
+  --pw-battery-wave-b: color-mix(in srgb, var(--pw-battery-tint) 12%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 132px;
+  padding: calc(11px * var(--pw-pad)) calc(13px * var(--pw-pad));
+  overflow: hidden;
+  isolation: isolate;
+}
+.pw-battery-tile[data-tone="ok"],
+.pw-battery-tile[data-tone="accent"] { --pw-battery-tint: var(--pw-ok); }
+.pw-battery-tile[data-tone="warn"] { --pw-battery-tint: var(--pw-warn); }
+.pw-battery-tile[data-tone="danger"] { --pw-battery-tint: var(--pw-danger); }
+.pw-battery-tile[data-tone="neutral"],
+.pw-battery-tile[data-state="unavailable"] { --pw-battery-tint: var(--pw-muted); }
+.pw-battery-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--pw-battery-fill-top);
+  bottom: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pw-battery-liquid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: transparent;
+  pointer-events: none;
+  opacity: 1;
+  overflow: hidden;
+  transition: height 0.75s cubic-bezier(0.22, 0.61, 0.36, 1), opacity 0.25s ease;
+}
+.pw-battery-tile[data-empty="true"] .pw-battery-liquid,
+.pw-battery-tile[data-state="unavailable"] .pw-battery-liquid { opacity: 0; }
+.pw-battery-tile[data-empty="true"] .pw-battery-wave,
+.pw-battery-tile[data-empty="true"] .pw-battery-wave-svg,
+.pw-battery-tile[data-state="unavailable"] .pw-battery-wave,
+.pw-battery-tile[data-state="unavailable"] .pw-battery-wave-svg { animation-play-state: paused; }
+.pw-battery-wave {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  display: block;
+  height: min(18px, 100%);
+  color: var(--pw-battery-wave-a);
+  pointer-events: none;
+  will-change: transform;
+}
+.pw-battery-wave-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+.pw-battery-wave path { fill: currentColor; }
+.pw-battery-wave-a {
+  width: 440%;
+  animation: pw-battery-wave-a 10.4s linear infinite;
+}
+.pw-battery-wave-b {
+  width: 520%;
+  color: var(--pw-battery-wave-b);
+  animation: pw-battery-wave-b 13.6s linear infinite;
+}
+.pw-battery-wave-a .pw-battery-wave-svg { animation: pw-battery-swell-a 6.7s ease-in-out -1.9s infinite alternate; }
+.pw-battery-wave-b .pw-battery-wave-svg { animation: pw-battery-swell-b 8.9s ease-in-out -3.1s infinite alternate; }
+@keyframes pw-battery-wave-a {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+@keyframes pw-battery-wave-b {
+  from { transform: translate3d(-50%, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+@keyframes pw-battery-swell-a {
+  from { transform: translate3d(0, 0.8px, 0) scaleY(0.9); }
+  to { transform: translate3d(0, -0.8px, 0) scaleY(1.1); }
+}
+@keyframes pw-battery-swell-b {
+  from { transform: translate3d(0, 0.7px, 0) scaleY(1.08); }
+  to { transform: translate3d(0, -0.9px, 0) scaleY(0.9); }
+}
+.pw-battery-tile > .pw-tile-head,
+.pw-battery-main { position: relative; z-index: 1; }
+.pw-battery-tile .pw-tile-head { color: var(--pw-text); }
+.pw-battery-tile .pw-tile-head .pw-icon { color: var(--pw-battery-tint); }
+.pw-battery-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  margin-top: auto;
+}
+.pw-battery-reading {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1px;
+  min-width: 0;
+  color: var(--pw-text);
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pw-battery-value {
+  color: inherit;
+  font-family: var(--pw-font-number);
+  font-size: clamp(calc(var(--pw-fs-xl) * 1.55), 27cqw, calc(var(--pw-fs-xl) * 2.25));
+  font-weight: calc(var(--pw-number-weight) + var(--pw-weight-shift));
+  line-height: 1;
+  letter-spacing: var(--pw-num-spacing);
+}
+.pw-battery-unit {
+  color: var(--pw-text);
+  font-family: var(--pw-font-number);
+  font-size: clamp(var(--pw-fs-m), 12cqw, calc(var(--pw-fs-xl) * 0.9));
+  font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift));
+  line-height: 1;
+}
+.pw-battery-tile[data-state="unavailable"] .pw-battery-value { color: var(--pw-text); font-weight: var(--pw-fw-body); }
+.pw-battery-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--pw-text);
+  font-size: var(--pw-fs-s);
+  font-weight: calc(var(--pw-fw-medium) + var(--pw-weight-shift));
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.pw-status-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: 0.36em;
+  border-radius: 50%;
+  background: var(--pw-battery-tint);
+}
+
+/* Runtime: HH:MM:SS with centered unit labels under each pair of digits */
+.pw-runtime-tile {
+  /* Halcyon warning-color/halcyon-warn; HA warning-color fallback. Theme sheen + a subtle radial tint following native active ha-tile. */
+  --pw-runtime-tint: var(--halcyon-warn, var(--warning-color, var(--pw-warn)));
+  --pw-runtime-wash: radial-gradient(140% 160% at 0% 0%, color-mix(in srgb, var(--pw-runtime-tint) 10%, transparent) 0%, transparent 58%);
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  width: 100%;
+  min-height: 96px;
+  padding: calc(11px * var(--pw-pad)) calc(13px * var(--pw-pad));
+  background-color: var(--pw-surface-2);
+  background-image: var(--hx-g, none), var(--pw-runtime-wash);
+}
+.pw-runtime-tile:hover:not(:disabled) {
+  background-color: var(--pw-surface-3);
+  background-image: var(--hx-g, none), var(--pw-runtime-wash);
+}
+.pw-runtime-tile .pw-tile-head,
+.pw-runtime-tile .pw-runtime-label,
+.pw-runtime-tile .pw-runtime-sep,
+.pw-runtime-tile .pw-runtime-empty { color: var(--pw-text-strong); }
+.pw-runtime-clock {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(2px, 1.2cqw, 5px);
+  width: 100%;
+  margin: auto 0;
+  color: var(--pw-text-strong);
+  font-family: var(--pw-font-number);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.pw-runtime-part {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 2ch;
+}
+.pw-runtime-digits,
+.pw-runtime-sep,
+.pw-runtime-empty {
+  font-family: var(--pw-font-number);
+  font-size: clamp(calc(var(--pw-fs-xl) * 1.55), 11cqw, calc(var(--pw-fs-xl) * 2.1));
+  font-weight: calc(var(--pw-number-weight) + var(--pw-weight-shift));
+  line-height: 1;
+  letter-spacing: var(--pw-num-spacing);
+}
+.pw-runtime-digits { color: var(--pw-text-strong); }
+.pw-runtime-sep { flex: none; color: var(--pw-muted); }
+.pw-runtime-label {
+  color: var(--pw-muted);
+  font-family: var(--pw-font-label);
+  font-size: var(--pw-fs-xs);
+  font-weight: calc(var(--pw-fw-medium) + var(--pw-weight-shift));
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+.pw-runtime-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: calc(var(--pw-fs-xl) * 1.55);
+  margin: auto 0;
+  color: var(--pw-muted);
+  font-weight: var(--pw-fw-body);
+}
+
+/* Electrical and battery details: equal compact tiles, no bars, scales or headings */
+.pw-primary-grid,
+.pw-secondary-grid,
+.pw-battery-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(10px * var(--pw-gap));
+  align-items: stretch;
+  min-width: 0;
+}
+.pw-tile-wide { grid-column: 1 / -1; }
+.pw-metric-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 84px;
+  padding: calc(10px * var(--pw-pad)) calc(12px * var(--pw-pad));
+}
+.pw-measure-tile {
+  gap: 6px;
+  padding: calc(8px * var(--pw-pad));
+}
+.pw-metric-tile .pw-tile-head { color: var(--pw-muted); }
+.pw-measure-tile .pw-tile-head { gap: 10px; }
+/* Halcyon / WANAS status-tile icon well: 40px circle on halcyon-surface, 18px icon in halcyon-text-2. */
+.pw-icon-well {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: var(--halcyon-circle, 50%);
+  background: var(--halcyon-surface, color-mix(in srgb, var(--halcyon-text, var(--primary-text-color)) 8%, transparent));
+  color: var(--halcyon-text-2, var(--secondary-text-color, var(--pw-muted)));
+  line-height: 0;
+}
+.pw-icon-well .pw-icon { width: 18px; height: 18px; --mdc-icon-size: 18px; color: inherit; }
+.pw-metric-reading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--pw-text);
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.pw-metric-value {
+  min-width: 0;
+  max-width: 100%;
+  color: inherit;
+  font-family: var(--pw-font-number);
+  font-size: clamp(calc(var(--pw-fs-xl) * 0.95), 11cqw, calc(var(--pw-fs-xl) * 1.4));
+  font-weight: calc(var(--pw-number-weight) + var(--pw-weight-shift));
+  line-height: 1.05;
+  letter-spacing: var(--pw-num-spacing);
+  overflow-wrap: anywhere;
+}
+.pw-metric-unit {
+  flex: none;
+  color: var(--pw-muted);
+  font-family: var(--pw-font-label);
+  font-size: var(--pw-fs-m);
+  font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift));
+  line-height: 1.1;
+}
+.pw-metric-tile[data-state="unavailable"] .pw-metric-value { color: var(--pw-muted); font-weight: var(--pw-fw-body); }
+.pw-test-result-tile { gap: 5px; min-height: 84px; }
+.pw-test-result-tile .pw-metric-reading { margin-top: auto; }
+.pw-test-result-tile .pw-metric-value {
+  font-size: clamp(var(--pw-fs-l), 9.5cqw, calc(var(--pw-fs-xl) * 1.1));
+}
+.pw-test-date {
+  color: var(--pw-muted);
+  font-family: var(--pw-font-label);
+  font-size: var(--pw-fs-xs);
+  font-weight: var(--pw-fw-body);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"] {
+  /* Positive: real Halcyon green token, HA success-color on other themes. */
+  --pw-test-wash: radial-gradient(140% 160% at 0% 0%, color-mix(in srgb, var(--halcyon-green, var(--success-color, var(--pw-ok))) 11%, transparent) 0%, transparent 58%);
+  background-color: var(--pw-surface-2);
+  background-image: var(--hx-g, none), var(--pw-test-wash);
+}
+.pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] {
+  /* Negative test result is a warning state, not an error-red/green status tile. */
+  --pw-test-wash: radial-gradient(140% 160% at 0% 0%, color-mix(in srgb, var(--halcyon-warn, var(--warning-color, var(--pw-warn))) 10%, transparent) 0%, transparent 58%);
+  background-color: var(--pw-surface-2);
+  background-image: var(--hx-g, none), var(--pw-test-wash);
+}
+.pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"]:hover:not(:disabled),
+.pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"]:hover:not(:disabled) {
+  background-color: var(--pw-surface-3);
+  background-image: var(--hx-g, none), var(--pw-test-wash);
+}
+.pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"] .pw-tile-head,
+.pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"] .pw-test-date,
+.pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"] .pw-metric-reading,
+.pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] .pw-tile-head,
+.pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] .pw-test-date,
+.pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] .pw-metric-reading { color: var(--pw-text-strong); }
+
+/* Optional decorative washes follow Halcyon's effective gradient setting.
+   Native --hx-g is present only when the theme/user has gradients enabled;
+   plain Home Assistant never defines Halcyon flags and keeps the token wash. */
+@container style(--halcyon-gradients: off) {
+  .pw-runtime-tile,
+  .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"],
+  .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] { background-image: none !important; }
+}
+@container style(--halcyon-gradients-pick: off) {
+  .pw-runtime-tile,
+  .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"],
+  .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] { background-image: none !important; }
+}
+@container style(--halcyon-gradients-pick: on) {
+  .pw-runtime-tile { background-image: var(--hx-g, none), var(--pw-runtime-wash) !important; }
+  .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"],
+  .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] { background-image: var(--hx-g, none), var(--pw-test-wash) !important; }
+}
+
+/* Temperature tile — WANAS Adaptive ΔT pattern: bubble header, dominant value, accent chart behind lower area */
+.pw-temp-tile {
+  --pw-temp-graph-color: var(--pw-muted);
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 132px;
+  padding: calc(11px * var(--pw-pad)) calc(13px * var(--pw-pad));
+  padding-bottom: 28px;
+  overflow: hidden;
+}
+.pw-temp-tile[data-chart-tone="ok"] { --pw-temp-graph-color: var(--halcyon-green, var(--success-color, var(--state-active-color, var(--pw-ok)))); }
+.pw-temp-tile[data-chart-tone="danger"] { --pw-temp-graph-color: var(--halcyon-red, var(--error-color, var(--pw-danger))); }
+.pw-temp-point { fill: none; stroke: var(--pw-temp-graph-color); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.pw-temp-tile > *:not(.pw-temp-graph) { position: relative; z-index: 1; }
+.pw-temp-tile .pw-tile-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  color: var(--pw-muted);
+  font-family: var(--pw-font);
+  font-size: var(--pw-fs-m);
+  font-weight: calc(500 + var(--pw-weight-shift));
+  line-height: var(--pw-lh-condensed);
+}
+.pw-delta-bubble {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--pw-circle);
+  color: var(--pw-accent);
+  background: var(--halcyon-surface, color-mix(in srgb, var(--pw-text) 8%, transparent));
+}
+.pw-delta-bubble .pw-icon { width: 18px; height: 18px; --mdc-icon-size: 18px; color: inherit; }
+.pw-temp-tile .pw-tile-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.pw-temp-reading {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--pw-text);
+  line-height: 1.1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pw-temp-value {
+  color: inherit;
+  font-family: var(--pw-font-display);
+  font-size: clamp(calc(var(--pw-fs-xl) * 1.1), 22cqw, var(--pw-fs-4xl, 32px));
+  font-weight: calc(600 + var(--pw-weight-shift));
+  line-height: 1.1;
+  letter-spacing: normal;
+}
+.pw-temp-unit {
+  margin-left: 1px;
+  color: var(--pw-muted);
+  font-family: var(--pw-font);
+  font-size: calc(var(--pw-fs-m) * 1.0714285714);
+  font-weight: var(--pw-fw-medium);
+  line-height: 1.1;
+}
+.pw-temp-tile[data-state="unavailable"] .pw-temp-value { color: var(--pw-muted); font-weight: var(--pw-fw-body); }
+.pw-temp-graph {
+  position: absolute;
+  z-index: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: block;
+  width: 100%;
+  height: max(22px, min(38%, calc(100% - 96px)));
+  color: var(--pw-temp-graph-color);
+  pointer-events: none;
+}
+.pw-temp-area { fill: color-mix(in srgb, var(--pw-temp-graph-color) 18%, transparent); }
+.pw-temp-line {
+  fill: none;
+  stroke: var(--pw-temp-graph-color);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Multi-phase table, rendered only for multiphase devices */
+.pw-phases {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: calc(10px * var(--pw-pad)) calc(11px * var(--pw-pad));
+  border-radius: var(--pw-tile-radius);
+  background: var(--pw-surface-2);
+  box-shadow: var(--pw-tile-shadow);
+}
+.pw-elec-table { --pw-phase-count: 1; display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; }
+.pw-elec-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) repeat(var(--pw-phase-count, 1), minmax(0, 1fr));
+  gap: 4px 6px;
+  align-items: center;
+  min-width: 0;
+}
+.pw-elec-head {
+  padding: 0 6px 3px;
+  color: var(--pw-muted);
+  font-family: var(--pw-font-label);
+  font-size: var(--pw-fs-xs);
+  font-weight: var(--pw-fw-bold);
+  letter-spacing: var(--pw-label-spacing);
+  text-align: right;
+  text-transform: uppercase;
+}
+.pw-elec-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 6px 2px;
+  color: var(--pw-muted);
+  font-size: var(--pw-fs-s);
+  font-weight: var(--pw-fw-medium);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.pw-elec-cell {
+  appearance: none;
+  min-width: 0;
+  padding: 7px 6px;
+  border: 0;
+  border-radius: var(--pw-radius-sm);
+  background: var(--pw-surface);
+  color: var(--pw-text);
+  font: inherit;
+  font-size: var(--pw-fs-s);
+  font-weight: var(--pw-fw-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.pw-elec-cell:hover:not(:disabled) { background: var(--pw-surface-3); }
+.pw-elec-cell:disabled { cursor: default; }
+.pw-elec-cell[data-state="unavailable"] { color: var(--pw-muted); }
+
+/* Diagnostics: the whole disclosure uses the same Halcyon tile system as the rest of the card. */
+.pw-diagnostics { min-width: 0; }
+.pw-diag-summary {
+  display: flex;
+  align-items: center;
+  gap: calc(11px * var(--pw-gap));
+  min-height: 64px;
+  padding: calc(10px * var(--pw-pad)) calc(12px * var(--pw-pad));
+  border-radius: var(--pw-tile-radius);
+  background: var(--pw-surface-2);
+  color: var(--pw-text);
+  font-family: var(--pw-font);
+  font-size: var(--pw-fs-l);
+  font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift));
+  line-height: var(--pw-lh-condensed);
+  list-style: none;
+  cursor: pointer;
+  transition: background-color 0.25s ease;
+}
+.pw-diag-summary:hover { background: var(--pw-surface-3); }
+.pw-diag-summary::-webkit-details-marker { display: none; }
+.pw-diag-summary .pw-diag-well { background: var(--halcyon-surface, color-mix(in srgb, var(--pw-text) 8%, transparent)); color: var(--halcyon-text-2, var(--pw-text)); }
+.pw-diag-summary-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.pw-diag-summary:focus-visible { outline: 2px solid var(--pw-accent); outline-offset: 2px; }
+.pw-summary-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border-radius: var(--pw-circle);
+  background: var(--pw-surface);
+  color: var(--pw-muted);
+  transition: transform 0.2s ease;
+}
+.pw-diagnostics[open] > .pw-diag-summary .pw-summary-chevron { transform: rotate(180deg); }
+.pw-diagnostics-body { padding-top: calc(10px * var(--pw-gap)); min-width: 0; }
+.pw-diag-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(10px * var(--pw-gap));
+  align-items: stretch;
+  min-width: 0;
+}
+.pw-diag-group-title {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 2px 0;
+  color: var(--pw-muted);
+  font-family: var(--pw-font-label);
+  font-size: var(--pw-fs-s);
+  font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift));
+  line-height: var(--pw-lh-condensed);
+  letter-spacing: var(--pw-label-spacing);
+}
+.pw-diag-group-title:first-child { margin-top: 0; }
+.pw-diag-tile { min-width: 0; }
+
+/* Empty state: readable when no own entities are configured */
+.pw-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 22px 14px;
+  border: 0;
+  border-radius: var(--pw-panel-radius);
+  background: var(--pw-surface-2);
+  text-align: center;
+}
+.pw-state-icon { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: var(--pw-circle); color: var(--pw-muted); background: var(--pw-surface); }
+.pw-state-icon .pw-icon { width: 23px; height: 23px; --mdc-icon-size: 23px; }
+.pw-state-title { margin: 0; color: var(--pw-text); font-size: var(--pw-fs-l); font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift)); line-height: var(--pw-lh-condensed); }
+.pw-state-body { margin: 0; max-width: 420px; color: var(--pw-muted); font-size: var(--pw-fs-s); line-height: var(--pw-lh-normal); }
+
+/* Focus visibility */
+button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--pw-accent);
+  outline-offset: 2px;
+}
+
+/* Very narrow cards trim outer horizontal padding so the full device name stays on one WANAS-style title line and title→status spacing stays 24px. */
+@container (max-width: 300px) {
+  .pw-root { padding-left: calc(8px * var(--pw-pad)); padding-right: calc(8px * var(--pw-pad)); }
+}
+
+/* Only tiles tighter than WANAS production width trim the gauge slightly so the single-word label is never clipped. */
+@container (max-width: 127px) {
+  .pw-load-tile .pw-gauge-wrap { width: clamp(36px, 30cqw, 48px); }
+}
+
+/* Narrow load tile fallback: stack label above value + gauge when two columns cannot fit */
+@container (max-width: 110px) {
+  .pw-load-tile .pw-tile-head {
+    grid-column: 1 / -1;
+    font-size: calc(var(--pw-fs-s) * 0.94);
+    line-height: 1.2;
+  }
+  .pw-load-tile .pw-gauge-wrap {
+    grid-row: 2;
+    align-self: end;
+    width: clamp(36px, 32cqw, 48px);
+  }
+}
+
+/* Responsive fallback for very narrow containers; 320 px still keeps the two-column grid */
+@container (max-width: 230px) {
+  .pw-visual-grid,
+  .pw-primary-grid,
+  .pw-secondary-grid,
+  .pw-battery-details-grid,
+  .pw-diag-grid { grid-template-columns: minmax(0, 1fr); }
+  .pw-runtime-tile,
+  .pw-temp-tile { grid-column: auto; }
+  .pw-load-tile,
+  .pw-battery-tile { min-height: 124px; }
+  .pw-elec-row { grid-template-columns: minmax(0, 1.15fr) repeat(var(--pw-phase-count, 1), minmax(0, 1fr)); gap: 4px; }
+  .pw-elec-label { font-size: calc(var(--pw-fs-xs) * 1.1); }
+  .pw-elec-cell { font-size: calc(var(--pw-fs-xs) * 1.1); padding: 6px 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+  .pw-battery-wave, .pw-battery-wave-svg { animation: none !important; }
+  .pw-load-tile:active:not(:disabled),
+  .pw-battery-tile:active:not(:disabled),
+  .pw-runtime-tile:active:not(:disabled),
+  .pw-metric-tile:active:not(:disabled) { transform: none; }
+}
+
+/* Editor styles */
+:host {
+  --pe-surface: var(--ha-card-background, var(--card-background-color, #ffffff));
+  --pe-surface-2: var(--secondary-background-color, #f2f4f7);
+  --pe-text: var(--primary-text-color, #1b1f24);
+  --pe-muted: var(--secondary-text-color, #5c6675);
+  --pe-line: var(--ha-card-border-color, var(--divider-color, rgba(15, 23, 42, 0.14)));
+  --pe-accent: var(--primary-color, #3b6fd8);
+  --pe-radius: var(--ha-border-radius-md, var(--ha-card-border-radius, 10px));
+  --pe-font: var(--ha-font-family-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  --pe-font-heading: var(--ha-font-family-heading, var(--pe-font));
+  --pe-fs-xs: var(--ha-font-size-xs, 10px);
+  --pe-fs-s: var(--ha-font-size-s, 12px);
+  --pe-fs-m: var(--ha-font-size-m, 13px);
+  --pe-fs-l: var(--ha-font-size-l, 16px);
+  --pe-fw-medium: var(--ha-font-weight-medium, 500);
+  --pe-fw-semibold: var(--ha-font-weight-semibold, var(--ha-font-weight-bold, 600));
+}
+.pw-editor { display: flex; flex-direction: column; gap: 14px; color: var(--pe-text); font-family: var(--pe-font); font-size: var(--pe-fs-m); }
+.pw-editor h3 { margin: 0; font-family: var(--pe-font-heading); font-size: var(--pe-fs-l); }
+.pw-editor .pw-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pw-editor label { color: var(--pe-muted); font-size: var(--pe-fs-s); font-weight: var(--pe-fw-semibold); }
+.pw-editor input[type="text"], .pw-editor select { box-sizing: border-box; width: 100%; padding: 8px 10px; border: 1px solid var(--pe-line); border-radius: var(--pe-radius); background: var(--pe-surface); color: var(--pe-text); font: inherit; }
+.pw-editor input[type="text"]:focus-visible, .pw-editor select:focus-visible, .pw-editor input[type="checkbox"]:focus-visible { outline: 2px solid var(--pe-accent); outline-offset: 2px; }
+.pw-editor details { border: 1px solid var(--pe-line); border-radius: var(--pe-radius); padding: 8px 10px; background: var(--pe-surface); }
+.pw-editor summary { cursor: pointer; font-weight: var(--pe-fw-semibold); }
+.pw-editor .pw-editor-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; align-items: center; padding: 4px 0; }
+.pw-editor .pw-editor-row label { overflow-wrap: anywhere; }
+.pw-editor .pw-hint { color: var(--pe-muted); font-size: var(--pe-fs-xs); line-height: 1.35; }
+.pw-editor .pw-section-checks { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.pw-editor .pw-check { display: inline-flex; align-items: center; gap: 6px; color: var(--pe-text); font-size: var(--pe-fs-s); font-weight: var(--pe-fw-medium); }
+
+`;
+
+/* ------------------------------------------------------------------------- */
+/*                               DOM helpers                                 */
+/* ------------------------------------------------------------------------- */
+
+function createElement(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.setAttribute("class", className);
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function createIcon(icon, className) {
+  const node = document.createElement("ha-icon");
+  node.setAttribute("class", className ? `pw-icon ${className}` : "pw-icon");
+  node.setAttribute("icon", icon);
+  node.setAttribute("aria-hidden", "true");
+  return node;
+}
+
+function createBubble(icon, className) {
+  const bubble = createElement("span", className ? `pw-bubble ${className}` : "pw-bubble");
+  append(bubble, createIcon(icon));
+  return bubble;
+}
+
+function createSvgNode(tag, attrs) {
+  const ns = "http://www.w3.org/2000/svg";
+  const node = typeof document.createElementNS === "function"
+    ? document.createElementNS(ns, tag)
+    : document.createElement(tag);
+  if (attrs) {
+    for (const [name, value] of Object.entries(attrs)) setAttr(node, name, value);
+  }
+  return node;
+}
+
+function setNodeText(node, value) {
+  if (!node) return;
+  const next = value === undefined || value === null ? UNKNOWN_VALUE : String(value);
+  if (node.textContent !== next) node.textContent = next;
+}
+
+function append(parent, ...children) {
+  for (const child of children) {
+    if (child === null || child === undefined) continue;
+    parent.appendChild(child);
+  }
+  return parent;
+}
+
+function setAttr(node, name, value) {
+  if (!node) return;
+  const text = value === undefined || value === null ? "" : String(value);
+  if (typeof node.getAttribute === "function" && node.getAttribute(name) === text) return;
+  node.setAttribute(name, text);
+}
+
+function removeAttr(node, name) {
+  if (!node) return;
+  if (typeof node.hasAttribute === "function" && !node.hasAttribute(name)) return;
+  node.removeAttribute(name);
+}
+
+function toggleHidden(node, hidden) {
+  if (!node) return;
+  setHiddenAttribute(node, Boolean(hidden));
+}
+
+function setHiddenAttribute(node, hidden) {
+  if (!node) return;
+  const currentlyHidden = typeof node.hasAttribute === "function" && node.hasAttribute("hidden");
+  if (hidden === currentlyHidden) return;
+  if (hidden) node.setAttribute("hidden", "");
+  else node.removeAttribute("hidden");
+}
+
+function setButtonEnabled(node, enabled) {
+  if (!node) return;
+  if (enabled) {
+    if (typeof node.hasAttribute === "function" && node.hasAttribute("disabled")) {
+      node.removeAttribute("disabled");
+    }
+    if ("disabled" in node) node.disabled = false;
+  } else {
+    if (typeof node.hasAttribute === "function" && !node.hasAttribute("disabled")) {
+      node.setAttribute("disabled", "");
+    }
+    if ("disabled" in node) node.disabled = true;
+  }
+}
+
+function setStyleProperty(node, property, value) {
+  if (!node || !node.style || typeof node.style.setProperty !== "function") return;
+  const next = String(value);
+  if (typeof node.style.getPropertyValue === "function" && node.style.getPropertyValue(property) === next) return;
+  node.style.setProperty(property, next);
+}
+
+function toggleClass(node, className, active) {
+  if (!node) return;
+  const current = typeof node.getAttribute === "function" ? (node.getAttribute("class") || "") : "";
+  const names = new Set(current.split(/\s+/).filter(Boolean));
+  if (active) names.add(className);
+  else names.delete(className);
+  const next = Array.from(names).join(" ");
+  if (next !== current) setAttr(node, "class", next);
+}
+
+/* ------------------------------------------------------------------------- */
+/*                             View building                                 */
+/* ------------------------------------------------------------------------- */
+
+const ELECTRICAL_ROWS = [
+  { key: "input_voltage", labelKey: "label.input_voltage", icon: "mdi:flash" },
+  { key: "output_voltage", labelKey: "label.output_voltage", icon: "mdi:flash" },
+  { key: "output_current", labelKey: "label.output_current", icon: "mdi:current-ac" },
+  { key: "output_real_power", labelKey: "label.output_real_power", icon: "mdi:flash" },
+  { key: "output_apparent_power", labelKey: "label.output_apparent_power", icon: "mdi:flash" },
+  { key: "output_load", labelKey: "label.output_load", icon: "mdi:gauge" },
+];
+
+const BATTERY_TILE_DEFS = [
+  { role: "battery_test_result", icon: "mdi:battery-check" },
+  { role: "battery_voltage_positive", icon: "mdi:battery-plus" },
+  { role: "battery_voltage_negative", icon: "mdi:battery-minus" },
+];
+
+const DIAGNOSTIC_DEVICE_DEFS = [
+  { role: "manufacturer", icon: "mdi:factory", meta: true },
+  { role: "model", icon: "mdi:information-outline", meta: true },
+  { role: "firmware", icon: "mdi:chip", meta: true },
+  { role: "serial_number", icon: "mdi:identifier", meta: true },
+  { role: "topology", icon: "mdi:server-network", meta: true },
+];
+
+const DIAGNOSTIC_NOMINAL_DEFS = [
+  { role: "rated_apparent_power", icon: "mdi:flash", meta: true },
+  { role: "rated_active_power", icon: "mdi:flash-outline", meta: true },
+  { role: "nominal_output_voltage", icon: "mdi:flash", meta: true },
+  { role: "nominal_output_frequency", icon: "mdi:sine-wave", meta: true },
+  { role: "input_phases", icon: "mdi:counter", meta: true },
+  { role: "output_phases", icon: "mdi:counter", meta: true },
+  { role: "bypass_phases", icon: "mdi:counter", meta: true },
+  { role: "battery_cells", icon: "mdi:battery", meta: true },
+  { role: "load_segment_count", icon: "mdi:toggle-switch", meta: true },
+  { role: "load_segment_supported", icon: "mdi:toggle-switch", meta: true },
+];
+
+const DIAGNOSTIC_TECHNICAL_DEFS = [
+  { role: "input_source", icon: "mdi:power-plug", meta: true },
+  { role: "abm_status", icon: "mdi:battery", meta: true },
+];
+
+const INFO_WARNINGS = new Set([
+  "warning_on_battery",
+  "warning_battery_test_in_progress",
+  "warning_bypass_active",
+]);
+
+const WARNING_ICONS = {
+  warning_power_failure: "mdi:flash-off",
+  warning_low_battery: "mdi:battery-alert",
+  warning_ups_failed: "mdi:power-plug-off",
+  warning_on_battery: "mdi:battery",
+  warning_battery_test_in_progress: "mdi:progress-clock",
+  warning_bypass_active: "mdi:swap-horizontal",
+  warning_communication_lost: "mdi:lan-disconnect",
+  warning_going_shutdown: "mdi:power",
+  warning_overtemperature: "mdi:thermometer",
+  warning_overload: "mdi:gauge",
+  warning_epo_active: "mdi:stop-circle-outline",
+  warning_main_neutral_loss: "mdi:alert-outline",
+  warning_main_phase_error: "mdi:alert-outline",
+  warning_site_fault: "mdi:alert-outline",
+  warning_bypass_abnormal: "mdi:swap-horizontal",
+  warning_bypass_phase_error: "mdi:swap-horizontal",
+  warning_battery_open: "mdi:battery-alert",
+  warning_battery_overcharge: "mdi:battery-alert",
+  warning_overload_warning: "mdi:gauge",
+  warning_fan_lock: "mdi:fan",
+  warning_maintain_cover_open: "mdi:alert-outline",
+  warning_charger_fault: "mdi:battery-alert",
+};
+
+/* ------------------------------------------------------------------------- */
+/*                              Card element                                 */
+/* ------------------------------------------------------------------------- */
+
+class PowerWalkerUpsCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = null;
+    this._hass = null;
+    this._built = false;
+    this._language = "";
+    this._view = null;
+    this._refs = null;
+    this._textCache = new Map();
+    this._roleNodeSeq = 0;
+    this._roleNodes = [];
+    this._temperatureHistory = PowerWalkerUpsCard._emptyTemperatureHistory("");
+    this._tempHistoryRefreshMs = TEMP_HISTORY_REFRESH_MS;
+    this._tempGraphSignature = "";
+    this._onRoleClick = (event) => {
+      const role = event && event.currentTarget && event.currentTarget.getAttribute
+        ? event.currentTarget.getAttribute("data-role")
+        : (event && event.currentTarget && event.currentTarget.__pwRole);
+      this._handleRoleClick(role);
+    };
+  }
+
+  static getConfigElement() {
+    return document.createElement("powerwalker-ups-card-editor");
+  }
+
+  static getStubConfig() {
+    return { type: `custom:${CARD_TYPE}`, name: OFFICIAL_MODEL };
+  }
+
+  static get version() {
+    return CARD_VERSION;
+  }
+
+  setConfig(config) {
+    const normalized = normalizeConfig(config);
+    const configChanged = !this._config || JSON.stringify(this._config) !== JSON.stringify(normalized);
+    this._config = normalized;
+    if (configChanged && this._hass && this.isConnected) {
+      this._rebuild();
+      this._updateView();
+    } else if (this._built && configChanged) {
+      this._updateView();
+    }
+  }
+
+  getConfig() {
+    if (!this._config) return null;
+    return Object.assign({}, this._config, {
+      entities: Object.assign({}, this._config.entities),
+      sections: Object.assign({}, this._config.sections),
+    });
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._config) return;
+    const language = normalizeLanguage(hass);
+    if (!this._built || this._language !== language) {
+      this._language = language;
+      this._rebuild();
+    }
+    this._updateView();
+  }
+
+  get hass() {
+    return this._hass;
+  }
+
+  connectedCallback() {
+    if (this._config && this._hass && !this._built) {
+      this._rebuild();
+      this._updateView();
+    }
+  }
+
+  getCardSize() {
+    return 22;
+  }
+
+  _registerRoleNode(role, button, valueEl, manualText = false, unitEl = null) {
+    const key = `role-${++this._roleNodeSeq}`;
+    this._roleNodes.push({ key, role, button, valueEl, manualText, unitEl });
+  }
+
+  _makeRoleTile(role, icon, opts = {}) {
+    const meta = Boolean(opts.meta);
+    const wide = Boolean(opts.wide);
+    const testResult = Boolean(opts.testResult);
+    const className = `pw-tile pw-metric-tile${meta ? " pw-diag-tile" : " pw-measure-tile"}${wide ? " pw-tile-wide" : ""}${testResult ? " pw-test-result-tile" : ""}`;
+    const button = createElement("button", className);
+    button.setAttribute("type", "button");
+    button.setAttribute("data-role", role);
+    const head = createElement("span", "pw-tile-head");
+    const nameEl = createElement("span", "pw-tile-name", displayRoleLabel(this._language || "en", role, 1));
+    const iconEl = createIcon(icon, "pw-tile-icon");
+    const iconWell = createElement("span", "pw-icon-well");
+    append(iconWell, iconEl);
+    append(head, iconWell, nameEl);
+    const reading = createElement("span", "pw-metric-reading");
+    const valueEl = createElement("span", "pw-metric-value", UNKNOWN_VALUE);
+    const unitEl = createElement("span", "pw-metric-unit", "");
+    unitEl.setAttribute("hidden", "");
+    append(reading, valueEl, unitEl);
+    append(button, head, reading);
+    if (testResult) {
+      button.setAttribute("data-test-tone", "neutral");
+      const dateEl = createElement("span", "pw-test-date", "");
+      dateEl.setAttribute("hidden", "");
+      append(button, dateEl);
+      this._refs.node.batteryTestDate = dateEl;
+      this._refs.text.batteryTestDate = dateEl;
+    }
+    button.addEventListener("click", this._onRoleClick);
+    this._registerRoleNode(role, button, valueEl, true, unitEl);
+    this._refs.tileLabels[role] = nameEl;
+    this._refs.node[`${role}Tile`] = button;
+    return button;
+  }
+
+  _makeStaticTile(refName, labelKey, icon) {
+    const button = createElement("button", "pw-tile pw-metric-tile pw-diag-tile");
+    button.setAttribute("type", "button");
+    button.setAttribute("disabled", "");
+    button.setAttribute("data-ref", refName);
+    const head = createElement("span", "pw-tile-head");
+    const iconWell = createElement("span", "pw-icon-well");
+    append(iconWell, createIcon(icon, "pw-tile-icon"));
+    append(head, iconWell, createElement("span", "pw-tile-name", t(this._language || "en", labelKey)));
+    const reading = createElement("span", "pw-metric-reading");
+    const valueEl = createElement("span", "pw-metric-value", UNKNOWN_VALUE);
+    append(reading, valueEl);
+    append(button, head, reading);
+    this._refs.text[refName] = valueEl;
+    this._refs.node[`${refName}Tile`] = button;
+    return button;
+  }
+
+  _makeGauge() {
+    const wrap = createElement("span", "pw-gauge-wrap");
+    wrap.setAttribute("aria-hidden", "true");
+    const svg = createSvgNode("svg", {
+      class: "pw-gauge-svg",
+      viewBox: "0 0 100 100",
+      "aria-hidden": "true",
+      focusable: "false",
+    });
+    const ticks = [];
+    for (let index = 0; index < GAUGE_TICKS; index += 1) {
+      const coords = gaugeTickCoords(index);
+      const line = createSvgNode("line", {
+        class: "pw-gauge-tick",
+        x1: coords.x1,
+        y1: coords.y1,
+        x2: coords.x2,
+        y2: coords.y2,
+      });
+      append(svg, line);
+      ticks.push(line);
+    }
+    append(wrap, svg);
+    return { wrap, svg, ticks };
+  }
+
+  _makeTemperatureTile() {
+    const lang = this._language || "en";
+    const tile = createElement("button", "pw-tile pw-metric-tile pw-temp-tile");
+    tile.setAttribute("type", "button");
+    tile.setAttribute("data-role", "temperature");
+    tile.setAttribute("data-tone", "neutral");
+    tile.setAttribute("data-state", "unavailable");
+    tile.setAttribute("data-temp-points", "0");
+    const head = createElement("span", "pw-tile-head");
+    const bubble = createElement("span", "pw-delta-bubble");
+    bubble.setAttribute("aria-hidden", "true");
+    append(bubble, createIcon("mdi:thermometer", "pw-tile-icon"));
+    const nameEl = createElement("span", "pw-tile-name", displayRoleLabel(lang, "temperature", 1));
+    append(head, bubble, nameEl);
+    const reading = createElement("span", "pw-temp-reading");
+    const valueEl = createElement("span", "pw-temp-value", UNKNOWN_VALUE);
+    const unitEl = createElement("span", "pw-temp-unit", "");
+    unitEl.setAttribute("hidden", "");
+    append(reading, valueEl, unitEl);
+    const svg = createSvgNode("svg", {
+      class: "pw-temp-graph",
+      viewBox: "0 0 100 40",
+      preserveAspectRatio: "none",
+      "aria-hidden": "true",
+      focusable: "false",
+      hidden: "",
+    });
+    const area = createSvgNode("path", { class: "pw-temp-area", d: "", hidden: "" });
+    const line = createSvgNode("path", { class: "pw-temp-line", d: "", hidden: "" });
+    const dots = createSvgNode("g", { class: "pw-temp-dots", "aria-hidden": "true" });
+    append(svg, area, line, dots);
+    append(tile, head, reading, svg);
+    tile.addEventListener("click", this._onRoleClick);
+    this._registerRoleNode("temperature", tile, valueEl, true, unitEl);
+    this._refs.tileLabels.temperature = nameEl;
+    tile.setAttribute("data-chart-tone", "neutral");
+    this._refs.node.tempTile = tile;
+    this._refs.node.tempGraphSvg = svg;
+    this._refs.node.tempGraphArea = area;
+    this._refs.node.tempGraphLine = line;
+    this._refs.node.tempGraphDots = dots;
+    return tile;
+  }
+
+  _makeAlertItem(key, icon, severity, labelText, helperText) {
+    const item = createElement("div", "pw-alert-item");
+    item.setAttribute("role", "listitem");
+    item.setAttribute("data-alert", key);
+    item.setAttribute("data-severity", severity);
+    item.setAttribute("hidden", "");
+    const iconWrap = createElement("span", "pw-alert-icon");
+    append(iconWrap, createIcon(icon, "pw-icon-sm"));
+    const copy = createElement("span", "pw-alert-copy");
+    const labelEl = createElement("span", "pw-alert-label", labelText);
+    append(copy, labelEl);
+    let helperEl = null;
+    if (helperText) {
+      helperEl = createElement("span", "pw-alert-helper", helperText);
+      append(copy, helperEl);
+    }
+    append(item, iconWrap, copy);
+    return { item, labelEl, helperEl };
+  }
+
+  static _emptyTemperatureHistory(entityId) {
+    return {
+      entityId,
+      samples: [],
+      status: "idle",
+      lastAttemptAt: 0,
+      lastSuccessAt: 0,
+      rangeStart: 0,
+      rangeEnd: 0,
+      inFlight: false,
+      generation: 0,
+      lastError: null,
+    };
+  }
+
+  _ensureTemperatureHistory(view) {
+    const info = view && view.roleData ? view.roleData.temperature : null;
+    const entityId = info && info.entityId ? info.entityId : "";
+    let history = this._temperatureHistory;
+    if (!history) history = this._temperatureHistory = PowerWalkerUpsCard._emptyTemperatureHistory("");
+    if (history.entityId !== entityId) {
+      this._temperatureHistory = history = PowerWalkerUpsCard._emptyTemperatureHistory(entityId);
+      this._tempGraphSignature = "";
+    }
+    if (!entityId || !this._hass) return;
+    if (typeof this._hass.callWS !== "function") {
+      if (history.status === "idle") history.status = "error";
+      this._renderTemperatureGraph(view);
+      return;
+    }
+    if (history.inFlight) return;
+    const now = Date.now();
+    const refreshMs = Number.isFinite(this._tempHistoryRefreshMs) ? this._tempHistoryRefreshMs : TEMP_HISTORY_REFRESH_MS;
+    if (history.lastAttemptAt && now - history.lastAttemptAt < refreshMs) return;
+    this._fetchTemperatureHistory(entityId);
+  }
+
+  _fetchTemperatureHistory(entityId) {
+    const history = this._temperatureHistory;
+    if (!history || history.entityId !== entityId || history.inFlight) return;
+    if (!this._hass || typeof this._hass.callWS !== "function") {
+      history.status = "error";
+      return;
+    }
+    const now = Date.now();
+    const start = now - TEMP_HISTORY_WINDOW_MS;
+    const end = now;
+    const generation = ++history.generation;
+    history.inFlight = true;
+    history.lastAttemptAt = now;
+    history.status = history.samples.length ? history.status : "loading";
+    this._renderTemperatureGraph(this._view);
+    const request = {
+      type: "history/history_during_period",
+      start_time: new Date(start).toISOString(),
+      end_time: new Date(end).toISOString(),
+      entity_ids: [entityId],
+      include_start_time_state: true,
+      significant_changes_only: false,
+      minimal_response: true,
+      no_attributes: true,
+    };
+    let pending;
+    try {
+      pending = Promise.resolve(this._hass.callWS(request));
+    } catch (error) {
+      this._failTemperatureHistory(history, generation, error);
+      return;
+    }
+    pending.then(
+      (response) => this._completeTemperatureHistory(history, generation, entityId, start, end, response),
+      (error) => this._failTemperatureHistory(history, generation, error)
+    );
+  }
+
+  _completeTemperatureHistory(history, generation, entityId, start, end, response) {
+    if (this._temperatureHistory !== history || generation !== history.generation || history.entityId !== entityId) return;
+    history.inFlight = false;
+    try {
+      const raw = parseTemperatureHistory(response, entityId, start, end);
+      const samples = aggregateTemperatureHistory(raw);
+      history.samples = samples;
+      history.rangeStart = start;
+      history.rangeEnd = end;
+      history.lastSuccessAt = Date.now();
+      history.lastError = null;
+      history.status = samples.length ? "ready" : "empty";
+    } catch (error) {
+      history.status = history.samples.length ? "error" : "empty";
+      history.lastError = String(error && error.message ? error.message : error || "history unavailable");
+    }
+    this._tempGraphSignature = "";
+    this._renderTemperatureGraph(this._view);
+  }
+
+  _failTemperatureHistory(history, generation, error) {
+    if (this._temperatureHistory !== history || generation !== history.generation) return;
+    history.inFlight = false;
+    history.lastError = String(error && error.message ? error.message : error || "history unavailable");
+    history.status = "error";
+    // Retain the last successful samples: a transient API error must not erase the trend.
+    this._tempGraphSignature = "";
+    this._renderTemperatureGraph(this._view);
+  }
+
+  _renderTemperatureGraph(view) {
+    if (!this._built || !this._refs || !this._refs.node.tempTile || !view) return;
+    const refs = this._refs;
+    const tempInfo = view.roleData ? view.roleData.temperature : null;
+    const entityId = tempInfo && tempInfo.entityId ? tempInfo.entityId : "";
+    const history = this._temperatureHistory && this._temperatureHistory.entityId === entityId
+      ? this._temperatureHistory
+      : PowerWalkerUpsCard._emptyTemperatureHistory(entityId);
+    const graph = buildTemperatureSparkline(history.samples);
+    setAttr(refs.node.tempTile, "data-temp-points", String(graph.points));
+    setAttr(refs.node.tempTile, "data-history-state", history.status || "idle");
+    const graphSignature = `${graph.line}|${graph.area}|${graph.points}|${graph.segments}|${JSON.stringify(graph.dots)}`;
+    if (this._tempGraphSignature === graphSignature) return;
+    this._tempGraphSignature = graphSignature;
+    setAttr(refs.node.tempGraphLine, "d", graph.line);
+    setAttr(refs.node.tempGraphArea, "d", graph.area);
+    toggleHidden(refs.node.tempGraphLine, !graph.line);
+    toggleHidden(refs.node.tempGraphArea, !graph.area);
+    const dots = refs.node.tempGraphDots;
+    if (dots) {
+      while (dots.firstChild) dots.removeChild(dots.firstChild);
+      for (const dot of graph.dots) {
+        append(dots, createSvgNode("path", { class: "pw-temp-point", d: `M${dot.x} ${dot.y} h0.01` }));
+      }
+      toggleHidden(dots, graph.dots.length === 0);
+    }
+    toggleHidden(refs.node.tempGraphSvg, !graph.line && graph.dots.length === 0);
+  }
+
+  _rebuild() {
+    if (!this.shadowRoot) return;
+    while (this.shadowRoot.firstChild) {
+      this.shadowRoot.removeChild(this.shadowRoot.firstChild);
+    }
+    this._textCache = new Map();
+    this._roleNodeSeq = 0;
+    this._roleNodes = [];
+    this._tempGraphSignature = "";
+    this._refs = {
+      text: {},
+      node: {},
+      sections: {},
+      tileLabels: {},
+      phaseHeads: {},
+      warningChips: {},
+      alerts: {},
+    };
+    const lang = this._language || "en";
+    const style = document.createElement("style");
+    style.textContent = STYLES;
+    this.shadowRoot.appendChild(style);
+
+    const haCard = createElement("ha-card", "pw-card");
+    const root = createElement("div", "pw-root");
+    root.setAttribute("lang", lang);
+    append(haCard, root);
+    this.shadowRoot.appendChild(haCard);
+    this._refs.node.root = root;
+
+    /* Header mirroring WANAS Adaptive: title box, then a top row with independent status pills */
+    const header = createElement("header", "pw-header");
+    const title = createElement("h2", "pw-title", t(lang, "cardTitle"));
+    append(header, title);
+    append(root, header);
+    this._refs.node.header = header;
+    this._refs.text.title = title;
+
+    const topRow = createElement("div", "pw-top-row");
+    const connection = createElement("div", "pw-pill pw-connection");
+    connection.setAttribute("role", "status");
+    connection.setAttribute("aria-live", "polite");
+    connection.setAttribute("data-tone", "neutral");
+    const connDot = createElement("span", "pw-pill-dot pw-conn-dot");
+    connDot.setAttribute("aria-hidden", "true");
+    const connText = createElement("span", "pw-conn-text", t(lang, "conn.unknown"));
+    append(connection, connDot, connText);
+    const workStatus = createElement("div", "pw-pill pw-work-status");
+    workStatus.setAttribute("role", "status");
+    workStatus.setAttribute("aria-live", "polite");
+    workStatus.setAttribute("data-tone", "neutral");
+    const workDot = createElement("span", "pw-pill-dot pw-work-dot");
+    workDot.setAttribute("aria-hidden", "true");
+    const workText = createElement("span", "pw-work-text", t(lang, "status.unknown"));
+    append(workStatus, workDot, workText);
+    append(topRow, connection, workStatus);
+    append(root, topRow);
+    this._refs.node.topRow = topRow;
+    this._refs.node.connection = connection;
+    this._refs.node.connDot = connDot;
+    this._refs.node.workStatus = workStatus;
+    this._refs.node.workDot = workDot;
+    this._refs.text.connection = connText;
+    this._refs.text.workStatus = workText;
+
+    /* Readable empty state when no own entities are configured */
+    const setup = createElement("div", "pw-state pw-setup");
+    setup.setAttribute("hidden", "");
+    const setupIcon = createElement("span", "pw-state-icon");
+    append(setupIcon, createIcon("mdi:power-plug-off"));
+    const setupTitle = createElement("h3", "pw-state-title", t(lang, "setup.title"));
+    const setupBody = createElement("p", "pw-state-body", t(lang, "setup.body"));
+    append(setup, setupIcon, setupTitle, setupBody);
+    this._refs.node.setup = setup;
+
+    const content = createElement("div", "pw-content");
+    append(root, setup, content);
+    this._refs.node.content = content;
+
+    /* Alerts: only real active warnings/errors; empty when everything is clear */
+    const alerts = createElement("div", "pw-alerts");
+    alerts.setAttribute("hidden", "");
+    const alertList = createElement("div", "pw-alert-list");
+    alertList.setAttribute("role", "list");
+    alertList.setAttribute("aria-label", t(lang, "label.active_warnings"));
+    append(alerts, alertList);
+    append(content, alerts);
+    this._refs.node.alerts = alerts;
+    this._refs.node.alertList = alertList;
+    const commAlert = this._makeAlertItem("comm", "mdi:lan-disconnect", "danger", t(lang, "comm.title"), t(lang, "comm.body"));
+    append(alertList, commAlert.item);
+    this._refs.alerts.comm = commAlert;
+    this._refs.node.alertComm = commAlert.item;
+    const batteryAlert = this._makeAlertItem("battery", "mdi:battery-alert", "danger", "", t(lang, "overall.battery_problem_helper"));
+    append(alertList, batteryAlert.item);
+    this._refs.alerts.battery = batteryAlert;
+    this._refs.node.alertBattery = batteryAlert.item;
+    this._refs.text.alertBatteryLabel = batteryAlert.labelEl;
+    for (const role of WARNING_ROLES) {
+      const severity = INFO_WARNINGS.has(role) ? "info" : "danger";
+      const alertItem = this._makeAlertItem(role, WARNING_ICONS[role] || "mdi:alert-outline", severity, t(lang, `label.${role}`), "");
+      append(alertList, alertItem.item);
+      this._refs.warningChips[role] = alertItem.item;
+      this._refs.alerts[role] = alertItem;
+    }
+
+    /* -------------------------- Main group --------------------------- */
+    const mainSection = createElement("section", "pw-section pw-section-main");
+    this._refs.sections.main = mainSection;
+    const visualGrid = createElement("div", "pw-visual-grid");
+
+    /* Load tile: WANAS Adaptive efficiency pattern, 24-tick segment gauge unchanged */
+    const loadTile = createElement("button", "pw-load-tile");
+    loadTile.setAttribute("type", "button");
+    loadTile.setAttribute("data-role", "output_load_r");
+    const loadHead = createElement("span", "pw-tile-head");
+    append(loadHead, createElement("span", "pw-tile-name", t(lang, "label.output_load")));
+    const loadReading = createElement("span", "pw-load-reading");
+    const loadValue = createElement("span", "pw-load-value", UNKNOWN_VALUE);
+    const loadUnit = createElement("span", "pw-load-unit", "%");
+    append(loadReading, loadValue, loadUnit);
+    const loadGauge = this._makeGauge();
+    const loadWarning = createElement("span", "pw-load-warning");
+    loadWarning.setAttribute("hidden", "");
+    const loadWarningText = createElement("span", "", "");
+    append(loadWarning, createIcon("mdi:alert-outline", "pw-icon-sm"), loadWarningText);
+    append(loadTile, loadHead, loadReading, loadGauge.wrap, loadWarning);
+    loadTile.addEventListener("click", this._onRoleClick);
+    this._registerRoleNode("output_load_r", loadTile, loadValue, true, loadUnit);
+    this._refs.node.loadTile = loadTile;
+    this._refs.node.loadGauge = loadGauge.wrap;
+    this._refs.node.loadSvg = loadGauge.svg;
+    this._refs.node.loadTicks = loadGauge.ticks;
+    this._refs.node.loadRing = loadGauge.wrap;
+    this._refs.node.loadWarning = loadWarning;
+    this._refs.text.loadValue = loadValue;
+    this._refs.text.loadUnit = loadUnit;
+    this._refs.text.loadWarning = loadWarningText;
+
+    /* Battery tile: real level drives the liquid height (no thresholds), waves are CSS-only */
+    const batteryTile = createElement("button", "pw-battery-tile");
+    batteryTile.setAttribute("type", "button");
+    batteryTile.setAttribute("data-role", "battery_level");
+    batteryTile.setAttribute("data-tone", "neutral");
+    batteryTile.setAttribute("data-state", "unavailable");
+    batteryTile.setAttribute("data-empty", "true");
+    batteryTile.setAttribute("data-level", "");
+    batteryTile.setAttribute("data-fill-percent", "");
+    const batteryFill = createElement("span", "pw-battery-fill");
+    batteryFill.setAttribute("aria-hidden", "true");
+    const batteryLiquid = createElement("span", "pw-battery-liquid");
+    batteryLiquid.setAttribute("aria-hidden", "true");
+    const makeWave = (className, pathData, viewBox) => {
+      const wave = createElement("span", `pw-battery-wave ${className}`);
+      const svg = createSvgNode("svg", {
+        class: "pw-battery-wave-svg",
+        viewBox,
+        preserveAspectRatio: "none",
+        "aria-hidden": "true",
+        focusable: "false",
+      });
+      append(svg, createSvgNode("path", { d: pathData }));
+      append(wave, svg);
+      return wave;
+    };
+    const waveA = makeWave("pw-battery-wave-a", BATTERY_WAVE_PATH_A, BATTERY_WAVE_VIEWBOX_A);
+    const waveB = makeWave("pw-battery-wave-b", BATTERY_WAVE_PATH_B, BATTERY_WAVE_VIEWBOX_B);
+    append(batteryLiquid, waveA, waveB);
+    append(batteryFill, batteryLiquid);
+    const batteryHead = createElement("span", "pw-tile-head");
+    append(batteryHead, createIcon("mdi:battery-high", "pw-tile-icon"), createElement("span", "pw-tile-name", t(lang, "label.battery_short")));
+    const batteryMain = createElement("span", "pw-battery-main");
+    const batteryReading = createElement("span", "pw-battery-reading");
+    const batteryValue = createElement("span", "pw-battery-value", UNKNOWN_VALUE);
+    const batteryUnit = createElement("span", "pw-battery-unit", "%");
+    append(batteryReading, batteryValue, batteryUnit);
+    const batteryStatusBox = createElement("span", "pw-battery-status");
+    const batteryStatusText = createElement("span", "pw-battery-status-text", UNKNOWN_VALUE);
+    append(batteryStatusBox, createElement("span", "pw-status-dot"), batteryStatusText);
+    append(batteryMain, batteryReading, batteryStatusBox);
+    append(batteryTile, batteryFill, batteryHead, batteryMain);
+    batteryTile.addEventListener("click", this._onRoleClick);
+    this._registerRoleNode("battery_level", batteryTile, batteryValue, true, batteryUnit);
+    this._refs.node.batteryTile = batteryTile;
+    this._refs.node.batteryFill = batteryFill;
+    this._refs.node.batteryVisual = batteryLiquid;
+    this._refs.node.batteryLiquid = batteryLiquid;
+    this._refs.node.batteryWaveA = waveA;
+    this._refs.node.batteryWaveB = waveB;
+    this._refs.node.batteryStatusBox = batteryStatusBox;
+    this._refs.text.batteryValue = batteryValue;
+    this._refs.text.batteryUnit = batteryUnit;
+    this._refs.text.batteryStatus = batteryStatusText;
+
+    /* Runtime tile: digital HH:MM:SS with h / min / s centered under their digits */
+    const runtimeTile = createElement("button", "pw-runtime-tile");
+    runtimeTile.setAttribute("type", "button");
+    runtimeTile.setAttribute("data-role", "battery_runtime");
+    const runtimeHead = createElement("span", "pw-tile-head");
+    append(runtimeHead, createIcon("mdi:timer-outline", "pw-tile-icon"), createElement("span", "pw-tile-name", t(lang, "label.battery_runtime")));
+    const runtimeClock = createElement("span", "pw-runtime-clock");
+    const makeRuntimePart = (refName, labelKey) => {
+      const part = createElement("span", "pw-runtime-part");
+      const digits = createElement("span", "pw-runtime-digits", "00");
+      const label = createElement("span", "pw-runtime-label", t(lang, labelKey));
+      append(part, digits, label);
+      this._refs.text[refName] = digits;
+      return part;
+    };
+    const sep1 = createElement("span", "pw-runtime-sep", ":");
+    const sep2 = createElement("span", "pw-runtime-sep", ":");
+    sep1.setAttribute("aria-hidden", "true");
+    sep2.setAttribute("aria-hidden", "true");
+    append(
+      runtimeClock,
+      makeRuntimePart("runtimeHours", "runtime.h"), sep1,
+      makeRuntimePart("runtimeMinutes", "runtime.min"), sep2,
+      makeRuntimePart("runtimeSeconds", "runtime.s")
+    );
+    const runtimeEmpty = createElement("span", "pw-runtime-empty", UNKNOWN_VALUE);
+    runtimeEmpty.setAttribute("hidden", "");
+    append(runtimeTile, runtimeHead, runtimeClock, runtimeEmpty);
+    runtimeTile.addEventListener("click", this._onRoleClick);
+    this._registerRoleNode("battery_runtime", runtimeTile, this._refs.text.runtimeHours, true, null);
+    this._refs.node.runtimeTile = runtimeTile;
+    this._refs.node.runtimeClock = runtimeClock;
+    this._refs.node.runtimeEmpty = runtimeEmpty;
+
+    append(visualGrid, loadTile, batteryTile, runtimeTile);
+    append(mainSection, visualGrid);
+
+    /* ----------------------- Electrical group ----------------------- */
+    const electricalSection = createElement("section", "pw-section pw-section-electrical");
+    this._refs.sections.electrical = electricalSection;
+
+    const primaryGrid = createElement("div", "pw-primary-grid");
+    append(
+      primaryGrid,
+      this._makeRoleTile("input_voltage_r", "mdi:transmission-tower"),
+      this._makeRoleTile("output_voltage_r", "mdi:flash"),
+      this._makeRoleTile("output_real_power_r", "mdi:flash-outline"),
+      this._makeRoleTile("output_apparent_power_r", "mdi:flash")
+    );
+    append(electricalSection, primaryGrid);
+
+    const secondaryGrid = createElement("div", "pw-secondary-grid");
+    append(
+      secondaryGrid,
+      this._makeRoleTile("input_frequency", "mdi:sine-wave"),
+      this._makeRoleTile("bypass_frequency", "mdi:sine-wave"),
+      this._makeRoleTile("output_current_r", "mdi:current-ac"),
+      this._makeRoleTile("bypass_voltage", "mdi:flash-outline"),
+      this._makeTemperatureTile()
+    );
+    append(electricalSection, secondaryGrid);
+
+    /* Conditional multi-phase table (hidden for single-phase devices) */
+    const phasesBox = createElement("div", "pw-phases");
+    phasesBox.setAttribute("hidden", "");
+    phasesBox.setAttribute("aria-label", t(lang, "phases.title"));
+    const elecTable = createElement("div", "pw-elec-table");
+    const elecHeaderRow = createElement("div", "pw-elec-row");
+    append(elecHeaderRow, createElement("span", "pw-elec-label"));
+    for (const phase of PHASES) {
+      const head = createElement("span", "pw-elec-head", phase.toUpperCase());
+      head.setAttribute("aria-label", t(lang, `phase.${phase}`));
+      this._refs.phaseHeads[phase] = head;
+      append(elecHeaderRow, head);
+    }
+    append(elecTable, elecHeaderRow);
+    for (const row of ELECTRICAL_ROWS) {
+      const rowEl = createElement("div", "pw-elec-row");
+      const label = createElement("span", "pw-elec-label");
+      append(label, createIcon(row.icon, "pw-icon-sm"), createElement("span", "", t(lang, row.labelKey)));
+      append(rowEl, label);
+      for (const phase of PHASES) {
+        const role = `${row.key}_${phase}`;
+        const cell = createElement("button", "pw-elec-cell");
+        cell.setAttribute("type", "button");
+        cell.setAttribute("data-role", role);
+        const value = createElement("span", "", UNKNOWN_VALUE);
+        append(cell, value);
+        cell.addEventListener("click", this._onRoleClick);
+        this._registerRoleNode(role, cell, value);
+        this._refs.node[`elecCell_${role}`] = cell;
+        append(rowEl, cell);
+      }
+      append(elecTable, rowEl);
+    }
+    append(phasesBox, elecTable);
+    this._refs.node.elecTable = elecTable;
+    this._refs.node.phasesBox = phasesBox;
+    append(electricalSection, phasesBox);
+
+    /* ------------------------- Battery group ------------------------ */
+    const batterySection = createElement("section", "pw-section pw-section-battery");
+    this._refs.sections.battery = batterySection;
+    const batteryDetailsGrid = createElement("div", "pw-battery-details-grid");
+    append(
+      batteryDetailsGrid,
+      this._makeRoleTile("battery_test_result", "mdi:battery-check", { testResult: true }),
+      this._makeRoleTile("battery_voltage_positive", "mdi:battery-plus"),
+      this._makeRoleTile("battery_voltage_negative", "mdi:battery-minus")
+    );
+    append(batterySection, batteryDetailsGrid);
+
+    /* --------------- Diagnostics: collapsed by default ---------------- */
+    const diagnosticsSection = createElement("section", "pw-section pw-section-diagnostics");
+    this._refs.sections.diagnostics = diagnosticsSection;
+    const diagDetails = document.createElement("details");
+    diagDetails.setAttribute("class", "pw-diagnostics");
+    const diagSummary = document.createElement("summary");
+    diagSummary.setAttribute("class", "pw-diag-summary");
+    const diagChevron = createElement("span", "pw-summary-chevron");
+    append(diagChevron, createIcon("mdi:chevron-down", "pw-icon-sm"));
+    const diagWell = createElement("span", "pw-icon-well pw-diag-well");
+    append(diagWell, createIcon("mdi:information-outline"));
+    append(
+      diagSummary,
+      diagWell,
+      createElement("span", "pw-diag-summary-title", t(lang, "section.diagnostics")),
+      diagChevron
+    );
+    const diagBody = createElement("div", "pw-diagnostics-body");
+    const diagGrid = createElement("div", "pw-diag-grid");
+    const addDiagGroupTitle = (labelKey) => {
+      append(diagGrid, createElement("h4", "pw-diag-group-title", t(lang, labelKey)));
+    };
+    addDiagGroupTitle("diag.group_device");
+    append(diagGrid, this._makeStaticTile("officialModel", "label.official_model", "mdi:information-outline"));
+    for (const def of DIAGNOSTIC_DEVICE_DEFS) {
+      append(diagGrid, this._makeRoleTile(def.role, def.icon, { meta: true }));
+    }
+    addDiagGroupTitle("diag.group_nominal");
+    for (const def of DIAGNOSTIC_NOMINAL_DEFS) {
+      append(diagGrid, this._makeRoleTile(def.role, def.icon, { meta: true }));
+    }
+    addDiagGroupTitle("diag.group_technical");
+    for (const def of DIAGNOSTIC_TECHNICAL_DEFS) {
+      append(diagGrid, this._makeRoleTile(def.role, def.icon, { meta: true }));
+    }
+    append(
+      diagGrid,
+      this._makeStaticTile("fan", "label.fan", "mdi:fan"),
+      this._makeStaticTile("charger", "label.charger", "mdi:battery-charging")
+    );
+    append(diagBody, diagGrid);
+    append(diagDetails, diagSummary, diagBody);
+    append(diagnosticsSection, diagDetails);
+    this._refs.node.diagDetails = diagDetails;
+
+    append(content, mainSection, electricalSection, batterySection, diagnosticsSection);
+    this._built = true;
+    this._configSignature = JSON.stringify(this._config);
+  }
+
+  _updateText(key, value) {
+    const node = this._refs && this._refs.text ? this._refs.text[key] : null;
+    if (!node) return;
+    const next = value === undefined || value === null ? UNKNOWN_VALUE : String(value);
+    if (this._textCache.get(key) !== next) {
+      node.textContent = next;
+      this._textCache.set(key, next);
+    }
+  }
+
+  _handleRoleClick(role) {
+    if (!role || !this._view) return;
+    const info = this._view.roleData[role];
+    if (!info || !info.stateObj) return;
+    const entityId = info.entityId;
+    const event = new CustomEvent("hass-more-info", {
+      detail: { entityId },
+      bubbles: true,
+      composed: true,
+    });
+    this.dispatchEvent(event);
+  }
+
+  _updateView() {
+    if (!this._built || !this._config) return;
+    const lang = this._language || "en";
+    const view = computeViewModel(this._hass, this._config, lang);
+    this._view = view;
+    const refs = this._refs;
+
+
+    setAttr(refs.node.root, "lang", lang);
+    this._updateText("title", view.title);
+
+    setAttr(refs.node.connection, "data-tone", view.connection.tone);
+    this._updateText("connection", view.connection.label);
+    setAttr(refs.node.workStatus, "data-tone", view.workMode.tone);
+    this._updateText("workStatus", view.workMode.label);
+    setAttr(refs.node.workStatus, "aria-label", t(lang, "hero.mode", { value: view.workMode.label }));
+
+    toggleHidden(refs.node.setup, !view.noEntities);
+    toggleHidden(refs.node.content, view.noEntities);
+    if (view.noEntities) {
+      toggleHidden(refs.node.alerts, true);
+      return;
+    }
+
+    for (const section of SECTIONS) {
+      toggleHidden(refs.sections[section], Boolean(this._config.sections && this._config.sections[section] === false));
+    }
+
+    /* Alerts: shown only for real active warnings/errors; no success component */
+    const activeSet = new Set(view.activeWarnings);
+    toggleHidden(refs.node.alerts, !view.hasAlerts);
+    setAttr(refs.node.alerts, "data-count", String(view.alerts.length));
+    toggleHidden(refs.node.alertComm, !view.commError);
+    toggleHidden(refs.node.alertBattery, !view.batteryAlertActive);
+    if (view.batteryAlertActive) this._updateText("alertBatteryLabel", view.batteryAlertLabel);
+    for (const role of WARNING_ROLES) {
+      toggleHidden(refs.warningChips[role], !activeSet.has(role));
+    }
+
+    for (const [role, labelNode] of Object.entries(refs.tileLabels)) {
+      setNodeText(labelNode, displayRoleLabel(lang, role, view.phaseCount));
+    }
+
+    for (const entry of this._roleNodes) {
+      const info = view.roleData[entry.role];
+      if (!info) continue;
+      if (!entry.manualText) {
+        if (this._textCache.get(entry.key) !== info.text) {
+          entry.valueEl.textContent = info.text;
+          this._textCache.set(entry.key, info.text);
+        }
+      } else if (entry.unitEl) {
+        setNodeText(entry.valueEl, info.valueText);
+        toggleHidden(entry.unitEl, !info.unitText);
+        setNodeText(entry.unitEl, info.unitText);
+      }
+      const hasState = Boolean(info.stateObj);
+      setButtonEnabled(entry.button, hasState);
+      setAttr(entry.button, "data-entity", hasState ? info.entityId : "");
+      setAttr(entry.button, "data-state", info.available ? "ok" : info.status);
+      const label = displayRoleLabel(lang, entry.role, view.phaseCount);
+      setAttr(entry.button, "aria-label", t(lang, "aria.open", { label }) + `: ${info.text}`);
+    }
+
+    const batteryTestTile = refs.node.battery_test_resultTile;
+    if (batteryTestTile) {
+      setAttr(batteryTestTile, "data-test-tone", view.batteryTest.tone);
+      const dateText = view.batteryTest.dateText ? t(lang, "test.last_date", { date: view.batteryTest.dateText }) : "";
+      this._updateText("batteryTestDate", dateText);
+      toggleHidden(refs.node.batteryTestDate, !dateText);
+    }
+
+    /* Load tile: 24-tick gauge and overload warning from real warning bits only */
+    setAttr(refs.node.loadTile, "data-tone", view.load.tone);
+    setAttr(refs.node.loadTile, "data-state", view.load.available ? "ok" : "unavailable");
+    setAttr(refs.node.loadTile, "data-gauge-band", view.load.gaugeBand);
+    this._updateText("loadValue", view.load.valueText);
+    this._updateText("loadUnit", view.load.unitText);
+    toggleHidden(refs.text.loadUnit, !view.load.unitText);
+    for (let index = 0; index < refs.node.loadTicks.length; index += 1) {
+      toggleClass(refs.node.loadTicks[index], "is-on", index < view.load.activeTicks);
+    }
+    setAttr(refs.node.loadGauge, "data-active-ticks", String(view.load.activeTicks));
+    toggleHidden(refs.node.loadWarning, !view.load.warning);
+    this._updateText("loadWarning", view.load.warningLabel);
+    setAttr(refs.node.loadTile, "aria-label", t(lang, "aria.load", { value: view.load.text }));
+
+    /* Battery tile: liquid height equals the real percentage; unavailable stays a dash and is not animated */
+    setAttr(refs.node.batteryTile, "data-tone", view.battery.tone);
+    setAttr(refs.node.batteryTile, "data-state", view.battery.available ? "ok" : "unavailable");
+    const batteryPct = view.battery.pct;
+    const batteryEmpty = batteryPct === null || batteryPct <= 0;
+    setAttr(refs.node.batteryTile, "data-level", view.battery.level === null ? "" : String(view.battery.level));
+    setAttr(refs.node.batteryTile, "data-fill-percent", batteryPct === null ? "" : String(batteryPct));
+    setAttr(refs.node.batteryTile, "data-empty", String(batteryEmpty));
+    setStyleProperty(refs.node.batteryLiquid, "height", `${batteryPct === null ? 0 : batteryPct}%`);
+    this._updateText("batteryValue", view.battery.valueText);
+    this._updateText("batteryUnit", view.battery.unitText);
+    toggleHidden(refs.text.batteryUnit, !view.battery.unitText);
+    this._updateText("batteryStatus", view.battery.statusDescription);
+    setAttr(refs.node.batteryStatusBox, "data-tone", view.battery.statusTone);
+    setAttr(refs.node.batteryTile, "aria-label", t(lang, "aria.battery", { value: view.battery.text }));
+
+    /* Runtime: HH:MM:SS or a dash, never a fabricated 00:00:00 */
+    const runtimeClockOk = Boolean(view.runtime.clock && view.runtime.clock.available);
+    setAttr(refs.node.runtimeTile, "data-state", runtimeClockOk ? "ok" : "unavailable");
+    toggleHidden(refs.node.runtimeClock, !runtimeClockOk);
+    toggleHidden(refs.node.runtimeEmpty, runtimeClockOk);
+    if (runtimeClockOk) {
+      this._updateText("runtimeHours", view.runtime.hoursText);
+      this._updateText("runtimeMinutes", view.runtime.minutesText);
+      this._updateText("runtimeSeconds", view.runtime.secondsText);
+    } else {
+      this._updateText("runtimeEmpty", UNKNOWN_VALUE);
+    }
+    setAttr(refs.node.runtimeTile, "aria-label", `${t(lang, "label.battery_runtime")}: ${view.runtime.clockText}`);
+
+    /* Temperature tile and sparkline: compact history, colour reflects only the battery test result */
+    const tempInfo = view.roleData.temperature;
+    setAttr(refs.node.tempTile, "data-tone", view.temperatureStatus.tone);
+    setAttr(refs.node.tempTile, "data-state", view.temperatureStatus.available ? "ok" : "unavailable");
+    setAttr(refs.node.tempTile, "data-chart-tone", view.batteryTest.tone);
+    this._renderTemperatureGraph(view);
+    setAttr(
+      refs.node.tempTile,
+      "aria-label",
+      `${displayRoleLabel(lang, "temperature", view.phaseCount)}: ${tempInfo.text}`
+    );
+    this._ensureTemperatureHistory(view);
+
+    /* Multi-phase table */
+    const phaseCount = Math.max(1, Math.min(3, view.phaseCount || 1));
+    setStyleProperty(refs.node.elecTable, "--pw-phase-count", String(phaseCount));
+    toggleHidden(refs.node.phasesBox, phaseCount <= 1);
+    for (let index = 0; index < PHASES.length; index += 1) {
+      const phase = PHASES[index];
+      toggleHidden(refs.phaseHeads[phase], index >= phaseCount);
+      for (const row of ELECTRICAL_ROWS) {
+        const role = `${row.key}_${phase}`;
+        const cell = refs.node[`elecCell_${role}`];
+        toggleHidden(cell, index >= phaseCount);
+      }
+    }
+
+    /* Diagnostics: official/raw model, fan/charger; no operational duplicates */
+    this._updateText("officialModel", view.displayModel || UNKNOWN_VALUE);
+    this._updateText("fan", view.fan.text);
+    setAttr(refs.node.fanTile, "data-tone", view.fan.tone === "danger" ? "danger" : "neutral");
+    setAttr(refs.node.fanTile, "data-state", view.fan.known ? (view.fan.tone === "danger" ? "on" : "off") : "unavailable");
+    this._updateText("charger", view.charger.text);
+    setAttr(refs.node.chargerTile, "data-tone", view.charger.tone === "danger" ? "danger" : "neutral");
+    setAttr(refs.node.chargerTile, "data-state", view.charger.known ? (view.charger.tone === "danger" ? "on" : "off") : "unavailable");
+  }
+}
+
+/* ------------------------------------------------------------------------- */
+/*                             Card editor                                   */
+/* ------------------------------------------------------------------------- */
+
+/* ------------------------------------------------------------------------- */
+/*                             Card editor                                   */
+/* ------------------------------------------------------------------------- */
+
+class PowerWalkerUpsCardEditor extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = null;
+    this._hass = null;
+    this._built = false;
+    this._language = "en";
+    this._inputs = {};
+    this._sectionChecks = {};
+    this._nameInput = null;
+    this._deviceSelect = null;
+    this._deviceSignature = "";
+    this._datalist = null;
+    this._datalistSignature = "";
+  }
+
+  setConfig(config) {
+    this._config = normalizeConfig(config);
+    if (!this._built) this._build();
+    this._fill();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    const language = normalizeLanguage(hass);
+    if (language !== this._language) {
+      this._language = language;
+      this._rebuild();
+    }
+    if (!this._built) this._build();
+    this._updateDeviceOptions();
+    this._updateDatalist();
+  }
+
+  get hass() {
+    return this._hass;
+  }
+
+  _build() {
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    while (this.shadowRoot.firstChild) {
+      this.shadowRoot.removeChild(this.shadowRoot.firstChild);
+    }
+    const lang = this._language || "en";
+    const style = document.createElement("style");
+    style.textContent = STYLES;
+    this.shadowRoot.appendChild(style);
+
+    const wrap = createElement("div", "pw-editor");
+    append(wrap, createElement("h3", "", t(lang, "editor.title")));
+
+    const nameField = createElement("div", "pw-field");
+    const nameLabel = createElement("label", "", t(lang, "editor.name"));
+    const nameInput = document.createElement("input");
+    nameInput.setAttribute("type", "text");
+    nameInput.setAttribute("id", "pw-editor-name");
+    append(nameField, nameLabel, nameInput);
+    append(wrap, nameField);
+    this._nameInput = nameInput;
+    nameInput.addEventListener("change", () => this._handleChange());
+
+    const deviceField = createElement("div", "pw-field");
+    const deviceLabel = createElement("label", "", t(lang, "editor.device"));
+    deviceLabel.setAttribute("for", "pw-editor-device");
+    const deviceSelect = document.createElement("select");
+    deviceSelect.setAttribute("id", "pw-editor-device");
+    append(deviceField, deviceLabel, deviceSelect, createElement("div", "pw-hint", t(lang, "editor.device_hint")));
+    append(wrap, deviceField);
+    this._deviceSelect = deviceSelect;
+    this._deviceSignature = "";
+    deviceSelect.addEventListener("change", () => this._handleChange());
+
+    const sectionsField = createElement("div", "pw-field");
+    append(sectionsField, createElement("label", "", t(lang, "editor.sections")));
+    const sectionChecks = createElement("div", "pw-section-checks");
+    this._sectionChecks = {};
+    for (const section of SECTIONS) {
+      const checkWrap = createElement("label", "pw-check");
+      const checkbox = document.createElement("input");
+      checkbox.setAttribute("type", "checkbox");
+      checkbox.setAttribute("data-section", section);
+      append(checkWrap, checkbox, document.createTextNode(t(lang, `section.${section}`)));
+      append(sectionChecks, checkWrap);
+      checkbox.addEventListener("change", () => this._handleChange());
+      this._sectionChecks[section] = checkbox;
+    }
+    append(sectionsField, sectionChecks);
+    append(wrap, sectionsField);
+
+    append(wrap, createElement("div", "pw-hint", t(lang, "editor.entity_hint")));
+    this._inputs = {};
+    for (const group of ROLE_GROUPS) {
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = t(lang, "editor.group_" + group.key);
+      append(details, summary);
+      for (const role of group.roles) {
+        const row = createElement("div", "pw-editor-row");
+        const label = document.createElement("label");
+        label.textContent = `${t(lang, `label.${role}`)} (${role})`;
+        const input = document.createElement("input");
+        input.setAttribute("type", "text");
+        input.setAttribute("list", "pw-editor-entities");
+        input.setAttribute("data-role", role);
+        input.setAttribute("placeholder", t(lang, "editor.placeholder"));
+        input.addEventListener("change", () => this._handleChange());
+        this._inputs[role] = input;
+        append(row, label, input);
+        append(details, row);
+      }
+      // Place all role inputs in their primary group only; groups partition roles.
+      append(wrap, details);
+    }
+
+    const datalist = document.createElement("datalist");
+    datalist.setAttribute("id", "pw-editor-entities");
+    append(wrap, datalist);
+    this._datalist = datalist;
+    this.shadowRoot.appendChild(wrap);
+    this._built = true;
+  }
+
+  _rebuild() {
+    this._built = false;
+    this._build();
+    if (this._config) this._fill();
+    this._updateDeviceOptions();
+    this._updateDatalist();
+  }
+
+  _fill() {
+    if (!this._built || !this._config) return;
+    if (this._nameInput) this._nameInput.value = this._config.name || "";
+    this._updateDeviceOptions();
+    if (this._deviceSelect) this._deviceSelect.value = this._config.device_id || "";
+    for (const section of SECTIONS) {
+      const checkbox = this._sectionChecks[section];
+      if (checkbox) checkbox.checked = this._config.sections[section] !== false;
+    }
+    for (const role of Object.keys(DEFAULT_ENTITIES)) {
+      const input = this._inputs[role];
+      if (!input) continue;
+      input.value = (this._config.entities && this._config.entities[role]) || "";
+    }
+  }
+
+  _updateDeviceOptions() {
+    if (!this._built || !this._deviceSelect) return;
+    const lang = this._language || "en";
+    const candidates = discoverUpsDevices(this._hass);
+    const selected = (this._config && this._config.device_id) || "";
+    const missing = Boolean(selected && this._hass && !candidates.some((candidate) => candidate.id === selected));
+    const signature = JSON.stringify([candidates.map((candidate) => [candidate.id, candidate.name]), selected, missing, lang]);
+    if (signature === this._deviceSignature) return;
+    this._deviceSignature = signature;
+    const select = this._deviceSelect;
+    while (select.firstChild) select.removeChild(select.firstChild);
+    const automatic = document.createElement("option");
+    automatic.setAttribute("value", "");
+    automatic.textContent = t(lang, "editor.device_auto");
+    append(select, automatic);
+    for (const candidate of candidates) {
+      const option = document.createElement("option");
+      option.setAttribute("value", candidate.id);
+      option.textContent = `${candidate.name} · ${candidate.id}`;
+      append(select, option);
+    }
+    if (missing) {
+      const option = document.createElement("option");
+      option.setAttribute("value", selected);
+      option.textContent = `${t(lang, "editor.device_missing")} · ${selected}`;
+      append(select, option);
+    }
+    select.value = selected;
+  }
+
+  _updateDatalist() {
+    if (!this._built || !this._datalist) return;
+    const states = this._hass && this._hass.states ? Object.keys(this._hass.states).sort() : [];
+    const signature = states.join("\n");
+    if (signature === this._datalistSignature) return;
+    this._datalistSignature = signature;
+    while (this._datalist.firstChild) this._datalist.removeChild(this._datalist.firstChild);
+    for (const entityId of states) {
+      const option = document.createElement("option");
+      option.setAttribute("value", entityId);
+      append(this._datalist, option);
+    }
+  }
+
+  _handleChange() {
+    if (!this._config) return;
+    const next = Object.assign({}, this._config, {
+      type: `custom:${CARD_TYPE}`,
+      name: this._nameInput ? this._nameInput.value.trim() : this._config.name,
+      entities: Object.assign({}, this._config.entities),
+      sections: Object.assign({}, this._config.sections),
+    });
+    const deviceId = this._deviceSelect ? String(this._deviceSelect.value || "").trim() : (this._config.device_id || "");
+    if (deviceId) next.device_id = deviceId;
+    else delete next.device_id;
+    for (const role of Object.keys(DEFAULT_ENTITIES)) {
+      const input = this._inputs[role];
+      if (!input) continue;
+      const value = String(input.value || "").trim();
+      if (value) next.entities[role] = value;
+      else delete next.entities[role];
+    }
+    for (const section of SECTIONS) {
+      const checkbox = this._sectionChecks[section];
+      if (checkbox) next.sections[section] = Boolean(checkbox.checked);
+    }
+    this._config = next;
+    const event = new CustomEvent("config-changed", {
+      detail: {
+        config: Object.assign({}, next, {
+          entities: Object.assign({}, next.entities),
+          sections: Object.assign({}, next.sections),
+        }),
+      },
+      bubbles: true,
+      composed: true,
+    });
+    this.dispatchEvent(event);
+  }
+}
+
+/* Strings with a missing translation are treated as test failures in the harness. */
+const INTERNALS = {
+  VERSION: CARD_VERSION,
+  CARD_TYPE,
+  OFFICIAL_MODEL,
+  COMMERCIAL_MODEL_NAMES,
+  GAUGE_TICKS,
+  TEMP_HISTORY_LIMIT,
+  TEMP_BUCKET_MS,
+  TEMP_HISTORY_WINDOW_MS,
+  TEMP_HISTORY_REFRESH_MS,
+  BATTERY_WAVE_PATH_A,
+  BATTERY_WAVE_PATH_B,
+  BATTERY_WAVE_VIEWBOX_A,
+  BATTERY_WAVE_VIEWBOX_B,
+  BATTERY_TEST_DATE_ATTRS,
+  DEFAULT_ENTITIES,
+  ROLE_GROUPS,
+  WARNING_ROLES,
+  INFO_WARNINGS,
+  SECTIONS,
+  STRINGS,
+  STYLES,
+  normalizeConfig,
+  resolveEntities,
+  discoverUpsDevices,
+  selectUpsDevice,
+  registryRoleInfo,
+  ownEntityIdInfo,
+  commercialModelName,
+  displayRoleLabel,
+  gaugeTickCoords,
+  computeViewModel,
+  formatRoleValue,
+  formatDuration,
+  formatDurationParts,
+  formatRuntimeClock,
+  splitValueUnit,
+  buildTemperatureSparkline,
+  historyTimestampMs,
+  historyTemperatureValue,
+  parseTemperatureHistory,
+  aggregateTemperatureHistory,
+  loadGaugeBand,
+  batteryTestDateText,
+  normalizeLanguage,
+  stateStatus,
+  isEntityAvailable,
+};
+
+if (typeof globalThis !== "undefined") {
+  globalThis.PowerWalkerUpsCardInternals = INTERNALS;
+}
+if (typeof window !== "undefined") {
+  window.PowerWalkerUpsCardInternals = INTERNALS;
+  window.customCards = window.customCards || [];
+  if (!window.customCards.some((entry) => entry && entry.type === CARD_TYPE)) {
+    window.customCards.push({
+      type: CARD_TYPE,
+      name: "PowerWalker UPS",
+      description: "Theme-adaptive, read-only PowerWalker UPS dashboard card (Polish/English).",
+      preview: false,
+    });
+  }
+}
+
+if (typeof customElements !== "undefined") {
+  if (!customElements.get("powerwalker-ups-card-editor")) {
+    customElements.define("powerwalker-ups-card-editor", PowerWalkerUpsCardEditor);
+  }
+  if (!customElements.get(CARD_TYPE)) {
+    customElements.define(CARD_TYPE, PowerWalkerUpsCard);
+  }
+}

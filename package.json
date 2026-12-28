@@ -1,0 +1,17 @@
+{
+  "name": "powerwalker-ups-card",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Theme-adaptive read-only PowerWalker UPS Lovelace card",
+  "license": "MIT",
+  "type": "commonjs",
+  "scripts": {
+    "syntax": "node --check dist/powerwalker-ups-card.js && node --check tests/card_powerwalker_ups_check.cjs",
+    "test": "node tests/card_powerwalker_ups_check.cjs",
+    "validate": "node scripts/validate-package.cjs",
+    "check": "npm run syntax && npm run validate && npm test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
