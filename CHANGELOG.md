@@ -2,6 +2,28 @@
 
 Wszystkie istotne zmiany w projekcie są dokumentowane w tym pliku. Format oparty na Keep a Changelog; wersjonowanie semver.
 
+## [2.5.0] — 2026-12-28
+
+Wydanie niezawodnej widoczności parametrów, adaptacji Diagnostyki do motywu i wyrazistszego żółtego czasu podtrzymania. Wstecznie kompatybilne wobec konfiguracji 2.3/2.4; zmienia wyłącznie repozytorium karty. Nie aktualizuje produkcyjnego Home Assistant, integracji PowerWalker UPS, rejestrów Modbus, UPS, Waveshare, dashboardów ani automatyzacji.
+
+### Dodano
+
+- **Trzy niezależne tryby każdego kafelka:** `tile_display_modes` z wartościami `auto` (domyślny), `always_show` i `always_hide`. Nowy graf w edytorze pokazuje dla każdego z 15 kafelków czytelną nazwę, rolę i natywny selektor **Sposób wyświetlania**: Automatycznie / Zawsze pokazuj / Zawsze ukrywaj. Zmiana natychmiast emituje kompletną mapę i zsynchronizowane kopie `tiles`/`tile_layout.visible`, zachowuje rozmieszczenie, kolejność, sekcje, mapowania i nieznane opcje oraz przetrwa odświeżenie i ponowne otwarcie edytora. Stare jawne `false` migrują do `always_hide`, a `true`/brak do `auto`.
+- **Wiarygodna klasyfikacja braku obsługi:** Automatycznie ukrywa wyłącznie parametr potwierdzony jako nieobsługiwany. Źródłem są opcjonalne atrybuty encji `powerwalker_ups_parameter_supported: false` / `powerwalker_ups_supported: false` albo wąska, rozszerzalna reguła potwierdzonego przypadku. Zaimplementowana reguła obejmuje `battery_voltage_negative` i rejestr `0x00AB` z kodem `0xFFFF`; działa tylko na wybranym urządzeniu własnej integracji, gdy inny jego odczyt jest prawidłowy. Chwilowe `unavailable` (awaria, restart, błąd), brak encji, `unknown` i wartości nieprawidłowe nie są automatycznie ukrywane. Prawdziwa wartość, także zero, natychmiast przywraca kafelek automatyczny. Ręczne mapowanie na encję zewnętrzną nie jest klasyfikowane regułą sprzętową.
+- **Zawsze pokazuj z uczciwym brakiem danych:** przy braku wartości kafelek wyświetla czytelne **Niedostępne** / **Unavailable**, bez jednostki, zera ani sztucznych wartości; zachowuje dokładny `data-reading-state` i przyczynę w etykiecie. Zawsze ukrywaj ukrywa kafelek nawet z prawidłową wartością, bez pozostawiania dziury i bez utraty przypisania. DOM udostępnia `data-display-mode`, `data-support`, `data-support-evidence`, `data-effective-visible` i `data-forced-unavailable`.
+
+### Zmieniono
+
+- **Gradient czasu podtrzymania:** zamiast stonowanego/oliwkowego `--warning-color` kafelek ma lokalną, nasyconą paletę: głęboka złoto-żółta baza `#5b4100` (`#604400` hover) i trzy półprzezroczyste warstwy radialne żywego `#ffd400` o sile 30/16/20/22%. Biały tekst i ikony osiągają 4.87:1 normalnie i 4.71:1 po najechaniu względem najjaśniejszej warstwy. Wymiary, typografia i układ się nie zmieniają. Zielony gradient wyniku testu baterii pozostał punktem odniesienia bez zmian; neutralny stan niedostępny nadal używa powierzchni motywu.
+- **Diagnostyka adaptująca się do motywu:** terminal zachowuje monospace, hierarchię etykieta/wartość i jedną dyskretną ramkę, ale wszystkie kolory pochodzą ze standardowych tokenów aktywnego motywu HA: tła, tekstu, pomocniczego, linii, akcentu i błędu. W HA Light ma jasną powierzchnię i ciemny tekst, w HA Dark ciemną powierzchnię i jasny tekst, a motywy niestandardowe aktualizują paletę na żywo. Tło, obramowanie, etykiety, wartości, prompt, chevron, hover, aktywny wiersz, błąd i obrys fokusu używają lokalnych zmiennych; brak stałej zielonej palety, `--hx-*` i `--halcyon-*`. `forced-colors` mapuje kolory na systemowe, a ograniczony ruch wyłącza przejścia.
+- **Dokumentacja i pakiet:** README EN/PL opisują `tile_display_modes`, tabelę zachowań, źródła dowodów i jawne ograniczenie braku ogólnych metadanych w integracji, nowy gradient i adaptacyjny terminal. Informacje o wydaniu, wersja `2.5.0` i walidator pakietu zostały zaktualizowane. Bez screenshotów i bez zmian produkcyjnych.
+
+### Testy
+
+- `npm run check`: składnia, walidacja pakietu i **7516 kontroli Node**. Pełna macierz trzech trybów dla wszystkich 15 kafelków, dowody z metadanych i znanej reguły, awaria całego urządzenia, pojedyncze `unavailable`, brak encji, `unknown`, zero, ręczne mapowanie zewnętrzne, powrót wartości na tym samym węźle, migracja 2.3/2.4, zapis/odczyt oraz zachowanie trybów przy przenoszeniu i resecie układu.
+- **28 testów w rzeczywistym headless Firefox** lokalnie: tryby i dowody w DOM/computed styles, ponowne upakowanie siatki po ukryciu, powrót po awarii, edytor przy 320–1100 px, zapis i ponowny odczyt, paleta i kontrast terminala w 14 profilach motywów oraz żółty runtime z białym tekstem przy niezmienionym zielonym gradiencie. CI powtarza pełny zestaw na pinned Firefox ESR.
+- **28 testów w rzeczywistym Chromium 141.0.7390.37** lokalnie (headless, ten sam kontrolowany mock, bez screenshotów); szczegółowe wyniki i różnice syntetycznego `DataTransfer` opisuje raport wydania.
+
 ## [2.4.0] — 2026-12-28
 
 Wydanie swobodnego układu kafelków, diagnostyki braku wartości i czytelnego terminala w Diagnostyce. Wstecznie kompatybilne wobec konfiguracji 2.3.0 i starszych; zmienia wyłącznie kartę i jej repozytorium. Nie aktualizuje produkcyjnego Home Assistant, integracji PowerWalker UPS, rejestrów Modbus, UPS, dashboardów ani automatyzacji.

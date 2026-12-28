@@ -7,7 +7,7 @@
 "use strict";
 
 const CARD_TYPE = "powerwalker-ups-card";
-const CARD_VERSION = "2.4.0";
+const CARD_VERSION = "2.5.0";
 const UNKNOWN_VALUE = "—";
 const OFFICIAL_MODEL = "PowerWalker VFI 1500 ICT IoT";
 const COMMERCIAL_MODEL_NAMES = Object.freeze({ "RT 1.5K": OFFICIAL_MODEL });
@@ -195,6 +195,18 @@ const DEFAULT_TILE_ORDER = Object.freeze(LAYOUT_GROUPS.flatMap((group) => group.
 const DEFAULT_TILE_LAYOUT = Object.freeze(LAYOUT_GROUPS.flatMap((group) => (
   group.ids.map((id, position) => Object.freeze({ id, section: group.key, position, visible: true }))
 )));
+
+/* Per-tile presentation modes are persisted separately from the completed 2.3/2.4
+   placement model. Auto hides only a parameter with reliable unsupported evidence. */
+const DISPLAY_MODES = Object.freeze(["auto", "always_show", "always_hide"]);
+const SUPPORTED_PARAMETER_ATTRIBUTES = Object.freeze(["powerwalker_ups_parameter_supported", "powerwalker_ups_supported"]);
+const CONFIRMED_UNSUPPORTED_ROLES = Object.freeze({
+  battery_voltage_negative: Object.freeze({
+    register: "0x00AB",
+    rawValue: "0xFFFF",
+    evidence: "powerwalker_ups_invalid_register",
+  }),
+});
 
 function tileSpan(tileId) {
   return TILE_BY_ID[tileId] && TILE_BY_ID[tileId].span === 2 ? 2 : 1;
@@ -688,9 +700,19 @@ const STRINGS = {
   "editor.device_missing": { pl: "Wybrane urządzenie nie jest już wykrywane", en: "Selected device is no longer detected" },
   "editor.visibility_title": { pl: "Widoczność kafelków", en: "Tile visibility" },
   "editor.visibility_hint": {
-    pl: "Zaznacz elementy, które mają być widoczne. To ustawienie zmienia wyłącznie prezentację karty — nie wpływa na integrację, odczyty ani historię Recorder.",
-    en: "Select which items should be visible. This setting changes only the card presentation — it does not affect the integration, readings or Recorder history.",
+    pl: "Dla każdego kafelka wybierz „Sposób wyświetlania”. Automatycznie ukrywa tylko parametry potwierdzone jako nieobsługiwane, chwilowa niedostępność pozostaje widoczna. Zmiana dotyczy wyłącznie prezentacji — nie wpływa na integrację, odczyty ani historię Recorder.",
+    en: "Choose a display mode for every tile. Automatic hides only parameters confirmed as unsupported; transient unavailability stays visible. This changes presentation only — it does not affect the integration, readings or Recorder history.",
   },
+  "editor.display_mode": { pl: "Sposób wyświetlania", en: "Display mode" },
+  "editor.display_mode_auto": { pl: "Automatycznie", en: "Automatic" },
+  "editor.display_mode_always_show": { pl: "Zawsze pokazuj", en: "Always show" },
+  "editor.display_mode_always_hide": { pl: "Zawsze ukrywaj", en: "Always hide" },
+  "editor.display_mode_hint": {
+    pl: "Automatycznie ukrywa tylko parametry potwierdzone jako nieobsługiwane. Chwilowy brak danych pozostaje widoczny. Zawsze pokazuj wyświetla „Niedostępne”, a Zawsze ukrywaj ukrywa kafelek niezależnie od odczytu.",
+    en: "Automatic hides only parameters confirmed as unsupported. A transient lack of data stays visible. Always show displays “Unavailable”, and Always hide hides the tile regardless of readings.",
+  },
+  "display.unavailable_label": { pl: "Niedostępne", en: "Unavailable" },
+  "editor.order_hidden_auto": { pl: "Ukryty automatycznie", en: "Hidden automatically" },
   "editor.show_section": { pl: "Pokazuj całą sekcję", en: "Show whole section" },
   "editor.show_diagnostics": { pl: "Pokazuj diagnostykę", en: "Show diagnostics" },
   "editor.order_title": { pl: "Układ kafelków", en: "Tile layout" },
@@ -925,6 +947,27 @@ function selectUpsDevice(hass, config) {
   return { candidates, requested: "", missing: false, selected: candidates[0] || null };
 }
 
+function normalizeDisplayModes(rawModes, rawTiles, layout) {
+  const requested = rawModes && typeof rawModes === "object" && !Array.isArray(rawModes) ? rawModes : {};
+  const legacyTiles = rawTiles && typeof rawTiles === "object" && !Array.isArray(rawTiles) ? rawTiles : {};
+  const byId = tileLayoutMap(layout);
+  const modes = {};
+  for (const id of TILE_IDS) {
+    const requestedMode = requested[id];
+    if (DISPLAY_MODES.includes(requestedMode)) {
+      modes[id] = requestedMode;
+      continue;
+    }
+    const legacy = legacyTiles[id];
+    if (legacy === false || (legacy === undefined && byId[id] && byId[id].visible === false)) {
+      modes[id] = "always_hide";
+    } else {
+      modes[id] = "auto";
+    }
+  }
+  return modes;
+}
+
 function normalizeConfig(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     throw new Error("PowerWalker UPS card configuration must be an object");
@@ -942,7 +985,11 @@ function normalizeConfig(raw) {
   for (const section of SECTIONS) {
     sections[section] = !(raw.sections && raw.sections[section] === false);
   }
-  const tileLayout = normalizeTileLayout(raw.tile_layout, raw.tile_order, raw.tiles);
+  const normalizedLayout = normalizeTileLayout(raw.tile_layout, raw.tile_order, raw.tiles);
+  const tileDisplayModes = normalizeDisplayModes(raw.tile_display_modes, raw.tiles, normalizedLayout);
+  const tileLayout = normalizedLayout.map((record) => Object.assign({}, record, {
+    visible: tileDisplayModes[record.id] !== "always_hide",
+  }));
   const tiles = Object.fromEntries(tileLayout.map((record) => [record.id, record.visible]));
   const tileOrder = tileLayout.map((record) => record.id);
   const name = typeof raw.name === "string" ? raw.name.trim() : "";
@@ -956,6 +1003,7 @@ function normalizeConfig(raw) {
     tiles,
     tile_order: tileOrder,
     tile_layout: tileLayout,
+    tile_display_modes: tileDisplayModes,
   });
 }
 
@@ -1448,6 +1496,55 @@ function computePhaseCount(roleData) {
   return 1;
 }
 
+function explicitParameterSupport(stateObj) {
+  const attrs = stateObj && stateObj.attributes && typeof stateObj.attributes === "object" ? stateObj.attributes : null;
+  if (!attrs) return "";
+  for (const key of SUPPORTED_PARAMETER_ATTRIBUTES) {
+    if (attrs[key] === false) return "entity_metadata";
+  }
+  return "";
+}
+
+/* A confirmed rule applies only to the selected own-integration device and only
+   while another own reading is valid. That proves the coordinator delivered a
+   snapshot; an outage/restart makes all readings unavailable and stays visible. */
+function confirmedUnsupportedEvidence(hass, selection, roleData, role, info) {
+  if (!info || info.available) return "";
+  const explicit = explicitParameterSupport(info.stateObj);
+  if (explicit) return explicit;
+  const rule = CONFIRMED_UNSUPPORTED_ROLES[role];
+  const selected = selection && selection.selected;
+  if (!rule || info.status !== "unavailable" || !selected) return "";
+  if (selected.entities[role] !== info.entityId) return "";
+  const healthyOwnReading = Object.entries(selected.entities).some(([otherRole, entityId]) => (
+    otherRole !== role && roleData[otherRole] && roleData[otherRole].entityId === entityId && roleData[otherRole].available
+  ));
+  return healthyOwnReading ? rule.evidence : "";
+}
+
+function resolveTileDisplay(hass, config, selection, roleData) {
+  const configured = config && config.tile_display_modes && typeof config.tile_display_modes === "object" ? config.tile_display_modes : {};
+  const result = {};
+  for (const tile of TILE_DEFINITIONS) {
+    const info = roleData[tile.id];
+    const mode = DISPLAY_MODES.includes(configured[tile.id]) ? configured[tile.id] : "auto";
+    let support = "unknown";
+    let evidence = "";
+    if (info && info.available) {
+      support = "supported";
+      evidence = "value";
+    } else {
+      evidence = confirmedUnsupportedEvidence(hass, selection, roleData, tile.id, info);
+      if (evidence) support = "unsupported";
+    }
+    const confirmedUnsupported = support === "unsupported";
+    const effectiveVisible = mode === "always_hide" ? false : (mode === "always_show" ? true : !confirmedUnsupported);
+    const forcedUnavailable = mode === "always_show" && Boolean(info) && !info.available;
+    result[tile.id] = { mode, support, evidence, confirmedUnsupported, effectiveVisible, forcedUnavailable };
+  }
+  return result;
+}
+
 function computeViewModel(hass, config, lang) {
   const deviceSelection = selectUpsDevice(hass, config);
   const entities = resolveEntities(config, hass);
@@ -1474,6 +1571,13 @@ function computeViewModel(hass, config, lang) {
     };
   }
 
+  const tileDisplay = resolveTileDisplay(hass, config, deviceSelection, roleData);
+  for (const [role, info] of Object.entries(roleData)) {
+    if (tileDisplay[role]) {
+      info.support = tileDisplay[role].support;
+      info.supportEvidence = tileDisplay[role].evidence;
+    }
+  }
   const noEntities = Boolean(hass) && existingCount === 0;
   const coreRoles = ["mode", "battery_level", "battery_runtime", "output_load_r"];
   const existingCore = coreRoles.filter((role) => roleData[role].status !== "missing");
@@ -1836,6 +1940,7 @@ function computeViewModel(hass, config, lang) {
     entities,
     deviceSelection,
     roleData,
+    tileDisplay,
     noEntities,
     commError,
     title,
@@ -2353,9 +2458,14 @@ ha-card.pw-card {
 
 /* Runtime: HH:MM:SS with centered unit labels under each pair of digits */
 .pw-runtime-tile {
-  --pw-runtime-tint: var(--warning-color, #ffa600);
-  --pw-runtime-base: color-mix(in srgb, var(--pw-runtime-tint) 14%, var(--pw-surface));
-  /* Tinted depth plus three transparent native-token light pools: a broad warm
+  /* Energetic saturated yellow local semantics. The deep golden base keeps pure
+     white at WCAG AA over every translucent yellow pool; it is intentionally not
+     the often muted/olive --warning-color token. */
+  --pw-runtime-tint: #ffd400;
+  --pw-runtime-base: #5b4100;
+  --pw-runtime-hover-base: #604400;
+  --pw-runtime-ink: #ffffff;
+  /* Saturated depth plus three transparent yellow light pools: a broad warm
      highlight, a soft upper-right sheen and a low reflected glow. */
   --pw-runtime-wash:
     radial-gradient(ellipse 115% 150% at 18% -12%, color-mix(in srgb, var(--pw-runtime-tint) 30%, transparent) 0%, color-mix(in srgb, var(--pw-runtime-tint) 16%, transparent) 34%, transparent 72%),
@@ -2372,17 +2482,18 @@ ha-card.pw-card {
   background-color: var(--pw-runtime-base);
   background-image: var(--pw-runtime-wash);
   box-shadow: none;
+  color: var(--pw-runtime-ink);
 }
-.pw-runtime-tile[data-state="unavailable"] { background-color: var(--pw-surface-2); background-image: none; }
+.pw-runtime-tile[data-state="unavailable"] { --pw-runtime-ink: var(--pw-text-strong); background-color: var(--pw-surface-2); background-image: none; color: var(--pw-text); }
 .pw-runtime-tile:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--pw-runtime-tint) 20%, var(--pw-surface));
+  background-color: var(--pw-runtime-hover-base);
   background-image: var(--pw-runtime-wash);
 }
 .pw-runtime-tile[data-state="unavailable"]:hover:not(:disabled) { background-color: var(--pw-surface-2); background-image: none; }
 .pw-runtime-tile .pw-tile-head,
 .pw-runtime-tile .pw-runtime-label,
 .pw-runtime-tile .pw-runtime-sep,
-.pw-runtime-tile .pw-runtime-empty { color: var(--pw-text-strong); }
+.pw-runtime-tile .pw-runtime-empty { color: var(--pw-runtime-ink); }
 .pw-runtime-clock {
   display: flex;
   align-items: flex-start;
@@ -2390,7 +2501,7 @@ ha-card.pw-card {
   gap: clamp(2px, 1.2cqw, 5px);
   width: 100%;
   margin: auto 0;
-  color: var(--pw-text-strong);
+  color: var(--pw-runtime-ink);
   font-family: var(--pw-font-number);
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -2411,10 +2522,10 @@ ha-card.pw-card {
   line-height: 1;
   letter-spacing: var(--pw-num-spacing);
 }
-.pw-runtime-digits { color: var(--pw-text-strong); }
-.pw-runtime-sep { flex: none; color: var(--pw-muted); }
+.pw-runtime-digits { color: var(--pw-runtime-ink); }
+.pw-runtime-sep { flex: none; color: var(--pw-runtime-ink); }
 .pw-runtime-label {
-  color: var(--pw-muted);
+  color: var(--pw-runtime-ink);
   font-family: var(--pw-font-label);
   font-size: var(--pw-fs-xs);
   font-weight: calc(var(--pw-fw-medium) + var(--pw-weight-shift));
@@ -2429,7 +2540,7 @@ ha-card.pw-card {
   width: 100%;
   min-height: calc(var(--pw-fs-xl) * 1.55);
   margin: auto 0;
-  color: var(--pw-muted);
+  color: var(--pw-runtime-ink);
   font-weight: var(--pw-fw-body);
 }
 
@@ -2571,6 +2682,7 @@ ha-card.pw-card {
   .pw-runtime-tile,
   .pw-test-result-tile[data-test-tone="ok"],
   .pw-test-result-tile[data-test-tone="danger"] { background-color: var(--pw-surface-2) !important; background-image: none !important; }
+  .pw-runtime-tile { --pw-runtime-ink: var(--pw-text-strong); color: var(--pw-text); }
 }
 @media (forced-colors: active) {
   .pw-runtime-tile,
@@ -2579,7 +2691,8 @@ ha-card.pw-card {
   .pw-battery-segment { border: 1px solid CanvasText; background-color: Canvas !important; }
   .pw-battery-segment.is-filled { background-color: CanvasText !important; }
   .pw-battery-tile[data-state="unavailable"] .pw-battery-segments { opacity: 1; }
-  .pw-diagnostics { --pw-terminal-bg: Canvas; --pw-terminal-border: CanvasText; --pw-terminal-rule: CanvasText; --pw-terminal-hover: Highlight; --pw-terminal-active: Highlight; --pw-terminal-chevron: Canvas; --pw-terminal-label: CanvasText; --pw-terminal-title: CanvasText; --pw-terminal-value: CanvasText; --pw-terminal-danger: CanvasText; }
+  .pw-runtime-tile, .pw-runtime-tile[data-state="unavailable"] { --pw-runtime-ink: CanvasText !important; background-color: Canvas !important; color: CanvasText !important; }
+  .pw-diagnostics { --pw-terminal-bg: Canvas !important; --pw-terminal-border: CanvasText !important; --pw-terminal-rule: CanvasText !important; --pw-terminal-hover: Highlight !important; --pw-terminal-active: Highlight !important; --pw-terminal-chevron: Canvas !important; --pw-terminal-label: CanvasText !important; --pw-terminal-title: CanvasText !important; --pw-terminal-value: CanvasText !important; --pw-terminal-accent: CanvasText !important; --pw-terminal-focus: Highlight !important; --pw-terminal-danger: CanvasText !important; }
   .pw-terminal-row-interactive:hover:not(:disabled), .pw-terminal-row-interactive:active:not(:disabled) { color: HighlightText; }
   .pw-terminal-row-interactive:hover:not(:disabled) .pw-terminal-key, .pw-terminal-row-interactive:hover:not(:disabled) .pw-terminal-value, .pw-terminal-row-interactive:active:not(:disabled) .pw-terminal-key, .pw-terminal-row-interactive:active:not(:disabled) .pw-terminal-value { color: HighlightText; }
 }
@@ -2743,19 +2856,23 @@ ha-card.pw-card {
 .pw-elec-cell:disabled { cursor: default; }
 .pw-elec-cell[data-state="unavailable"] { color: var(--pw-muted); }
 
-/* Diagnostics: a deliberately dark terminal screen with one subtle container frame.
-   It stays readable in light and dark HA themes and does not read theme-private tokens. */
+/* Diagnostics: terminal typography and structure with a palette derived live from
+   standard Home Assistant theme tokens. Dark themes get a dark terminal, light
+   themes get a light terminal; no fixed green/black palette or private theme var. */
 .pw-diagnostics {
-  --pw-terminal-bg: #101510;
-  --pw-terminal-border: #304235;
-  --pw-terminal-rule: #26372b;
-  --pw-terminal-hover: #18251c;
-  --pw-terminal-active: #223329;
-  --pw-terminal-chevron: #19251d;
-  --pw-terminal-label: #9caea0;
-  --pw-terminal-title: #d4e2d8;
-  --pw-terminal-value: #8dff9a;
-  --pw-terminal-danger: #ffb4a8;
+  --pw-terminal-base: color-mix(in srgb, var(--primary-background-color, var(--pw-surface)) 62%, var(--card-background-color, var(--pw-surface)));
+  --pw-terminal-bg: color-mix(in srgb, var(--primary-text-color, var(--pw-text)) 3%, var(--pw-terminal-base));
+  --pw-terminal-border: color-mix(in srgb, var(--secondary-text-color, var(--pw-muted)) 86%, var(--pw-terminal-bg));
+  --pw-terminal-rule: color-mix(in srgb, var(--divider-color, var(--pw-line)) 72%, var(--secondary-text-color, var(--pw-muted)));
+  --pw-terminal-hover: color-mix(in srgb, var(--primary-text-color, var(--pw-text)) 4%, var(--pw-terminal-bg));
+  --pw-terminal-active: color-mix(in srgb, var(--primary-text-color, var(--pw-text)) 8%, var(--pw-terminal-bg));
+  --pw-terminal-chevron: color-mix(in srgb, var(--primary-text-color, var(--pw-text)) 7%, var(--pw-terminal-bg));
+  --pw-terminal-label: var(--secondary-text-color, var(--pw-muted));
+  --pw-terminal-title: var(--primary-text-color, var(--pw-text));
+  --pw-terminal-value: var(--primary-text-color, var(--pw-text));
+  --pw-terminal-accent: color-mix(in srgb, var(--primary-color, var(--accent-color, var(--pw-accent))) 40%, var(--pw-terminal-title));
+  --pw-terminal-focus: var(--pw-terminal-accent);
+  --pw-terminal-danger: var(--pw-danger);
   min-width: 0;
 }
 .pw-diag-summary {
@@ -2778,10 +2895,10 @@ ha-card.pw-card {
 }
 .pw-diag-summary:hover { background: var(--pw-terminal-hover); }
 .pw-diag-summary::-webkit-details-marker { display: none; }
-.pw-diag-summary:focus-visible { outline: 2px solid var(--pw-terminal-value); outline-offset: 2px; }
+.pw-diag-summary:focus-visible { outline: 2px solid var(--pw-terminal-focus); outline-offset: 2px; }
 .pw-terminal-prompt {
   flex: none;
-  color: var(--pw-terminal-value);
+  color: var(--pw-terminal-accent);
   font-family: var(--pw-font-code);
   font-weight: var(--pw-fw-bold);
   letter-spacing: -0.04em;
@@ -2797,7 +2914,7 @@ ha-card.pw-card {
   margin-left: auto;
   border-radius: var(--pw-circle);
   background: var(--pw-terminal-chevron);
-  color: var(--pw-terminal-label);
+  color: var(--pw-terminal-title);
 }
 .pw-summary-chevron .pw-icon { width: 18px; height: 18px; --mdc-icon-size: 18px; }
 .pw-diagnostics[open] > .pw-diag-summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
@@ -2871,7 +2988,9 @@ ha-card.pw-card {
 .pw-terminal-row-interactive { min-height: 32px; cursor: pointer; transition: background-color 0.16s ease; }
 .pw-terminal-row-interactive:hover:not(:disabled) { background: var(--pw-terminal-hover); }
 .pw-terminal-row-interactive:active:not(:disabled) { background: var(--pw-terminal-active); }
-.pw-terminal-row-interactive:focus-visible { outline: 2px solid var(--pw-terminal-value); outline-offset: -2px; }
+.pw-terminal-row-interactive:active:not(:disabled) .pw-terminal-key,
+.pw-terminal-row-interactive:active:not(:disabled) .pw-terminal-value { color: var(--pw-terminal-title); }
+.pw-terminal-row-interactive:focus-visible { outline: 2px solid var(--pw-terminal-focus); outline-offset: -2px; }
 .pw-terminal-row-interactive:disabled { cursor: default; }
 .pw-terminal-row[data-state="unavailable"] .pw-terminal-value,
 .pw-terminal-row[data-state="unknown"] .pw-terminal-value,
@@ -3004,6 +3123,10 @@ summary:focus-visible {
 .pw-vis-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
 .pw-vis-name { min-width: 0; color: var(--pe-text); font-weight: var(--pe-fw-medium); overflow-wrap: anywhere; }
 .pw-vis-role { min-width: 0; color: var(--pe-muted); font-family: var(--pe-font-code); font-size: var(--pe-fs-xs); font-weight: 400; overflow-wrap: anywhere; }
+.pw-editor .pw-vis-tile-row { flex-wrap: wrap; gap: 6px 10px; padding-top: 8px; padding-bottom: 8px; }
+.pw-vis-mode-field { display: flex; flex-direction: column; align-items: stretch; gap: 3px; flex: 1 1 138px; min-width: 124px; max-width: 100%; }
+.pw-vis-mode-caption { color: var(--pe-text); font-size: var(--pe-fs-xs); font-weight: var(--pe-fw-medium); line-height: 1.25; }
+.pw-editor .pw-vis-mode { min-height: 36px; padding: 6px 8px; font-size: var(--pe-fs-s); }
 .pw-editor .pw-vis-section-row { margin-bottom: 3px; border-color: var(--pe-line); background: color-mix(in srgb, var(--pe-surface) 78%, transparent); }
 .pw-editor .pw-vis-section-row .pw-vis-name { font-weight: var(--pe-fw-semibold); }
 /* Order controls use native buttons and token-derived surfaces, not private theme styles. */
@@ -3034,7 +3157,7 @@ summary:focus-visible {
 .pw-order-copy { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; }
 .pw-order-name { min-width: 0; color: var(--pe-text); font-size: var(--pe-fs-s); font-weight: var(--pe-fw-medium); line-height: 1.3; overflow-wrap: anywhere; }
 .pw-order-role { display: block; min-width: 0; color: var(--pe-muted); font-family: var(--pe-font-code); font-size: var(--pe-fs-xs); font-weight: 400; line-height: 1.3; overflow-wrap: anywhere; }
-.pw-order-hidden { flex: none; max-width: 7em; padding: 2px 6px; border-radius: var(--pe-radius); background: color-mix(in srgb, var(--pe-text) 9%, transparent); color: var(--pe-muted); font-size: var(--pe-fs-xs); font-weight: var(--pe-fw-medium); line-height: 1.3; text-align: center; }
+.pw-order-hidden { flex: none; max-width: 7em; padding: 2px 6px; border-radius: var(--pe-radius); background: color-mix(in srgb, var(--pe-text) 9%, transparent); color: var(--pe-text); font-size: var(--pe-fs-xs); font-weight: var(--pe-fw-medium); line-height: 1.3; text-align: center; }
 .pw-order-btn { appearance: none; flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--pe-line); border-radius: calc(var(--pe-radius) * 0.65); background: var(--pe-surface); color: var(--pe-text); font-family: var(--pe-font); font-size: var(--pe-fs-l); font-weight: var(--pe-fw-semibold); line-height: 1; cursor: pointer; transition: background-color 0.16s ease, border-color 0.16s ease; }
 .pw-order-live { margin: 0; min-height: 1.45em; color: var(--pe-muted); font-size: var(--pe-fs-s); line-height: 1.45; overflow-wrap: anywhere; }
 .pw-editor .pw-editor-advanced { min-width: 0; padding: 0; overflow: clip; border: 1px solid var(--pe-line); border-radius: var(--pe-radius); background: var(--pe-surface); }
@@ -3315,6 +3438,7 @@ class PowerWalkerUpsCard extends HTMLElement {
       tiles: Object.assign({}, this._config.tiles),
       tile_order: [...this._config.tile_order],
       tile_layout: this._config.tile_layout.map((record) => Object.assign({}, record)),
+      tile_display_modes: Object.assign({}, this._config.tile_display_modes),
     });
   }
 
@@ -4071,13 +4195,19 @@ class PowerWalkerUpsCard extends HTMLElement {
       const tileNode = refs.node[tile.ref || `${tile.id}Tile`];
       const assigned = layout.find((record) => record.id === tile.id);
       const section = assigned ? assigned.section : tile.section;
-      const tileVisible = assigned ? assigned.visible !== false : !(this._config.tiles && this._config.tiles[tile.id] === false);
+      const display = view.tileDisplay[tile.id] || { mode: "auto", support: "unknown", evidence: "", effectiveVisible: true, forcedUnavailable: false };
+      const tileVisible = display.effectiveVisible;
+      setAttr(tileNode, "data-display-mode", display.mode);
+      setAttr(tileNode, "data-support", display.support);
+      setAttr(tileNode, "data-support-evidence", display.evidence);
+      setAttr(tileNode, "data-effective-visible", String(tileVisible));
+      setAttr(tileNode, "data-forced-unavailable", String(display.forcedUnavailable));
       toggleHidden(tileNode, !tileVisible || this._config.sections[section] === false);
     }
     for (const section of SECTIONS) {
       const explicitlyHidden = Boolean(this._config.sections && this._config.sections[section] === false);
       const hasVisibleTiles = section === "diagnostics" || layout.some(
-        (record) => record.section === section && record.visible !== false
+        (record) => record.section === section && view.tileDisplay[record.id] && view.tileDisplay[record.id].effectiveVisible
       );
       toggleHidden(refs.sections[section], explicitlyHidden || !hasVisibleTiles);
     }
@@ -4104,15 +4234,19 @@ class PowerWalkerUpsCard extends HTMLElement {
       if (entry.diagnostic && !info.available) {
         displayText = readingReason(lang, info.readingStatus);
       }
+      const roleDisplay = view.tileDisplay[entry.role];
+      const forcedUnavailable = Boolean(roleDisplay && roleDisplay.forcedUnavailable);
+      const unavailableLabel = t(lang, "display.unavailable_label");
       if (!entry.manualText) {
-        if (this._textCache.get(entry.key) !== displayText) {
-          entry.valueEl.textContent = displayText;
-          this._textCache.set(entry.key, displayText);
+        const renderedText = forcedUnavailable ? unavailableLabel : displayText;
+        if (this._textCache.get(entry.key) !== renderedText) {
+          entry.valueEl.textContent = renderedText;
+          this._textCache.set(entry.key, renderedText);
         }
       } else if (entry.unitEl) {
-        setNodeText(entry.valueEl, info.valueText);
-        toggleHidden(entry.unitEl, !info.unitText);
-        setNodeText(entry.unitEl, info.unitText);
+        setNodeText(entry.valueEl, forcedUnavailable ? unavailableLabel : info.valueText);
+        toggleHidden(entry.unitEl, forcedUnavailable || !info.unitText);
+        setNodeText(entry.unitEl, forcedUnavailable ? "" : info.unitText);
       }
       const hasState = Boolean(info.stateObj);
       setButtonEnabled(entry.button, hasState);
@@ -4137,9 +4271,10 @@ class PowerWalkerUpsCard extends HTMLElement {
     setAttr(refs.node.loadTile, "data-tone", view.load.tone);
     setAttr(refs.node.loadTile, "data-state", view.load.available ? "ok" : "unavailable");
     setAttr(refs.node.loadTile, "data-gauge-band", view.load.gaugeBand);
-    this._updateText("loadValue", view.load.valueText);
-    this._updateText("loadUnit", view.load.unitText);
-    toggleHidden(refs.text.loadUnit, !view.load.unitText);
+    const loadForcedUnavailable = Boolean(view.tileDisplay.output_load_r && view.tileDisplay.output_load_r.forcedUnavailable);
+    this._updateText("loadValue", loadForcedUnavailable ? t(lang, "display.unavailable_label") : view.load.valueText);
+    this._updateText("loadUnit", loadForcedUnavailable ? "" : view.load.unitText);
+    toggleHidden(refs.text.loadUnit, loadForcedUnavailable || !view.load.unitText);
     for (let index = 0; index < refs.node.loadTicks.length; index += 1) {
       toggleClass(refs.node.loadTicks[index], "is-on", index < view.load.activeTicks);
     }
@@ -4158,9 +4293,10 @@ class PowerWalkerUpsCard extends HTMLElement {
     setAttr(refs.node.batteryTile, "data-fill-count", batteryCount === null ? "" : String(batteryCount));
     setAttr(refs.node.batteryTile, "data-empty", String(batteryCount === 0));
     this._applyBatterySegments(view);
-    this._updateText("batteryValue", view.battery.valueText);
-    this._updateText("batteryUnit", view.battery.unitText);
-    toggleHidden(refs.text.batteryUnit, !view.battery.unitText);
+    const batteryForcedUnavailable = Boolean(view.tileDisplay.battery_level && view.tileDisplay.battery_level.forcedUnavailable);
+    this._updateText("batteryValue", batteryForcedUnavailable ? t(lang, "display.unavailable_label") : view.battery.valueText);
+    this._updateText("batteryUnit", batteryForcedUnavailable ? "" : view.battery.unitText);
+    toggleHidden(refs.text.batteryUnit, batteryForcedUnavailable || !view.battery.unitText);
     this._updateText("batteryStatus", view.battery.statusDescription);
     setAttr(refs.node.batteryStatusBox, "data-tone", view.battery.statusTone);
     setAttr(refs.node.batteryTile, "aria-label", t(lang, "aria.battery", { value: view.battery.available ? view.battery.text : readingReason(lang, view.roleData.battery_level.readingStatus) }));
@@ -4175,7 +4311,8 @@ class PowerWalkerUpsCard extends HTMLElement {
       this._updateText("runtimeMinutes", view.runtime.minutesText);
       this._updateText("runtimeSeconds", view.runtime.secondsText);
     } else {
-      this._updateText("runtimeEmpty", UNKNOWN_VALUE);
+      const runtimeForcedUnavailable = Boolean(view.tileDisplay.battery_runtime && view.tileDisplay.battery_runtime.forcedUnavailable);
+      setNodeText(refs.node.runtimeEmpty, runtimeForcedUnavailable ? t(lang, "display.unavailable_label") : UNKNOWN_VALUE);
     }
     setAttr(refs.node.runtimeTile, "aria-label", `${t(lang, "label.battery_runtime")}: ${runtimeClockOk ? view.runtime.clockText : readingReason(lang, view.roleData.battery_runtime.readingStatus)}`);
 
@@ -4231,7 +4368,7 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     this._language = "en";
     this._inputs = {};
     this._sectionChecks = {};
-    this._tileChecks = {};
+    this._tileModes = {};
     this._visibilityGroups = {};
     this._visibilityRows = {};
     this._sectionRows = {};
@@ -4271,6 +4408,7 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     if (!this._built) this._build();
     this._updateDeviceOptions();
     this._updateDatalist();
+    this._syncOrderRows();
   }
 
   get hass() {
@@ -4287,7 +4425,7 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
 
     this._inputs = {};
     this._sectionChecks = {};
-    this._tileChecks = {};
+    this._tileModes = {};
     this._visibilityGroups = {};
     this._visibilityRows = {};
     this._sectionRows = {};
@@ -4386,22 +4524,33 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
         this._sectionRows[groupKey] = sectionRow;
 
         for (const tile of TILE_DEFINITIONS.filter((definition) => definition.group === groupKey)) {
-          const row = createElement("label", "pw-vis-row");
+          const row = createElement("div", "pw-vis-row pw-vis-tile-row");
           row.setAttribute("data-visibility", tile.id);
           row.setAttribute("data-visibility-group", groupKey);
-          const checkbox = document.createElement("input");
-          checkbox.setAttribute("type", "checkbox");
-          checkbox.setAttribute("data-tile", tile.id);
-          checkbox.addEventListener("change", () => this._handleChange());
           const copy = createElement("span", "pw-vis-copy");
+          const readableName = displayRoleLabel(lang, tile.id, 1);
           append(
             copy,
-            createElement("span", "pw-vis-name", displayRoleLabel(lang, tile.id, 1)),
+            createElement("span", "pw-vis-name", readableName),
             createElement("span", "pw-vis-role", tile.id)
           );
-          append(row, checkbox, copy);
+          const modeField = createElement("label", "pw-vis-mode-field");
+          append(modeField, createElement("span", "pw-vis-mode-caption", t(lang, "editor.display_mode")));
+          const modeSelect = document.createElement("select");
+          modeSelect.setAttribute("class", "pw-vis-mode");
+          modeSelect.setAttribute("data-tile-mode", tile.id);
+          modeSelect.setAttribute("aria-label", `${t(lang, "editor.display_mode")}: ${readableName}`);
+          for (const mode of DISPLAY_MODES) {
+            const option = document.createElement("option");
+            option.setAttribute("value", mode);
+            option.textContent = t(lang, `editor.display_mode_${mode}`);
+            append(modeSelect, option);
+          }
+          modeSelect.addEventListener("change", () => this._handleChange());
+          append(modeField, modeSelect);
+          append(row, copy, modeField);
           append(body, row);
-          this._tileChecks[tile.id] = checkbox;
+          this._tileModes[tile.id] = modeSelect;
           this._visibilityRows[tile.id] = row;
         }
       }
@@ -4521,8 +4670,8 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
       if (checkbox) checkbox.checked = this._config.sections[section] !== false;
     }
     for (const tile of TILE_IDS) {
-      const checkbox = this._tileChecks[tile];
-      if (checkbox) checkbox.checked = this._config.tiles[tile] !== false;
+      const modeSelect = this._tileModes[tile];
+      if (modeSelect) modeSelect.value = this._config.tile_display_modes[tile] || "auto";
     }
     for (const role of Object.keys(DEFAULT_ENTITIES)) {
       const input = this._inputs[role];
@@ -4532,10 +4681,19 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     this._syncOrderRows();
   }
 
-  _tileEffectivelyHidden(tileId) {
+  _tileEffectivelyHidden(tileId, view) {
     const record = tileLayoutMap(this._config.tile_layout)[tileId];
     const section = record ? record.section : (TILE_BY_ID[tileId] || {}).section;
-    return Boolean(section && (this._config.tiles[tileId] === false || this._config.sections[section] === false));
+    if (!section || this._config.sections[section] === false) return true;
+    const computed = view || (this._hass ? computeViewModel(this._hass, this._config, this._language || "en") : null);
+    const display = computed && computed.tileDisplay ? computed.tileDisplay[tileId] : null;
+    return display ? !display.effectiveVisible : this._config.tile_display_modes[tileId] === "always_hide";
+  }
+
+  _tileAutomaticallyHidden(tileId, view) {
+    const display = view && view.tileDisplay ? view.tileDisplay[tileId] : null;
+    const record = tileLayoutMap(this._config.tile_layout)[tileId];
+    return Boolean(display && display.mode === "auto" && display.confirmedUnsupported && (!record || this._config.sections[record.section] !== false));
   }
 
   _layoutStructure(layout) {
@@ -4550,8 +4708,9 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
   _syncOrderRows() {
     if (!this._built || !this._orderGroupsContainer || !this._config) return;
     const lang = this._language || "en";
-    const hiddenSignature = TILE_IDS.map((id) => [id, this._tileEffectivelyHidden(id)]);
-    const signature = JSON.stringify([lang, this._config.tile_layout, hiddenSignature]);
+    const view = this._hass ? computeViewModel(this._hass, this._config, lang) : null;
+    const hiddenSignature = TILE_IDS.map((id) => [id, this._tileEffectivelyHidden(id, view), this._tileAutomaticallyHidden(id, view)]);
+    const signature = JSON.stringify([lang, this._config.tile_layout, this._config.tile_display_modes, hiddenSignature]);
     if (signature === this._orderSignature && this._orderGroupsContainer.children.length) {
       this._updateOrderResetState();
       return;
@@ -4578,7 +4737,9 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
       const ids = this._config.tile_layout.filter((record) => record.section === group.key).map((record) => record.id);
       for (const id of ids) {
         const label = displayRoleLabel(lang, id, 1);
-        const row = createElement("li", `pw-order-row${this._tileEffectivelyHidden(id) ? " is-hidden-tile" : ""}`);
+        const effectiveHidden = this._tileEffectivelyHidden(id, view);
+        const automaticHidden = this._tileAutomaticallyHidden(id, view);
+        const row = createElement("li", `pw-order-row${effectiveHidden ? " is-hidden-tile" : ""}${automaticHidden ? " is-auto-hidden-tile" : ""}`);
         row.setAttribute("data-order-tile", id);
         const handle = createElement("span", "pw-order-handle", "⋮⋮");
         handle.setAttribute("draggable", "true");
@@ -4589,8 +4750,10 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
         const copy = createElement("span", "pw-order-copy");
         append(copy, createElement("span", "pw-order-name", label), createElement("code", "pw-order-role", id));
         append(row, handle, copy);
-        if (this._tileEffectivelyHidden(id)) {
-          append(row, createElement("span", "pw-order-hidden", t(lang, "editor.order_hidden")));
+        if (effectiveHidden) {
+          const hiddenBadge = createElement("span", "pw-order-hidden", t(lang, automaticHidden ? "editor.order_hidden_auto" : "editor.order_hidden"));
+          if (automaticHidden) hiddenBadge.setAttribute("data-auto-hidden", "true");
+          append(row, hiddenBadge);
         }
         const makeButton = (direction, glyph) => {
           const button = createElement("button", `pw-order-btn pw-order-${direction}`, glyph);
@@ -4762,6 +4925,7 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
       tiles: Object.assign({}, this._config.tiles),
       tile_order: [...this._config.tile_order],
       tile_layout: this._config.tile_layout.map((record) => Object.assign({}, record)),
+      tile_display_modes: Object.assign({}, this._config.tile_display_modes),
     });
   }
 
@@ -4810,7 +4974,8 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
   _resetTileLayout() {
     if (!this._config || this._layoutStructure(this._config.tile_layout) === this._layoutStructure(DEFAULT_TILE_LAYOUT)) return;
     const next = this._cloneCurrentConfig();
-    next.tile_layout = DEFAULT_TILE_LAYOUT.map((record) => Object.assign({}, record, { visible: next.tiles[record.id] !== false }));
+    next.tile_layout = DEFAULT_TILE_LAYOUT.map((record) => Object.assign({}, record, { visible: next.tile_display_modes[record.id] !== "always_hide" }));
+    next.tiles = Object.fromEntries(TILE_IDS.map((id) => [id, next.tile_display_modes[id] !== "always_hide"]));
     next.tile_order = next.tile_layout.map((record) => record.id);
     this._config = next;
     this._syncOrderRows();
@@ -4826,6 +4991,7 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
       tiles: Object.assign({}, next.tiles),
       tile_order: [...next.tile_order],
       tile_layout: next.tile_layout.map((record) => Object.assign({}, record)),
+      tile_display_modes: Object.assign({}, next.tile_display_modes),
     });
     const event = new CustomEvent("config-changed", {
       detail: { config },
@@ -4899,9 +5065,11 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
       if (checkbox) next.sections[section] = Boolean(checkbox.checked);
     }
     for (const tile of TILE_IDS) {
-      const checkbox = this._tileChecks[tile];
-      if (!checkbox) continue;
-      const visible = Boolean(checkbox.checked);
+      const modeSelect = this._tileModes[tile];
+      if (!modeSelect) continue;
+      const mode = DISPLAY_MODES.includes(modeSelect.value) ? modeSelect.value : "auto";
+      next.tile_display_modes[tile] = mode;
+      const visible = mode !== "always_hide";
       next.tiles[tile] = visible;
       const record = next.tile_layout.find((item) => item.id === tile);
       if (record) record.visible = visible;
@@ -4933,10 +5101,14 @@ const INTERNALS = {
   TILE_SECTIONS,
   DEFAULT_TILE_ORDER,
   DEFAULT_TILE_LAYOUT,
+  DISPLAY_MODES,
+  CONFIRMED_UNSUPPORTED_ROLES,
+  SUPPORTED_PARAMETER_ATTRIBUTES,
   VISIBILITY_GROUPS,
   tileSpan,
   normalizeTileOrder,
   normalizeTileLayout,
+  normalizeDisplayModes,
   moveTileInLayout,
   moveTileForDrop,
   layoutRows,
@@ -4957,6 +5129,9 @@ const INTERNALS = {
   displayRoleLabel,
   gaugeTickCoords,
   computeViewModel,
+  explicitParameterSupport,
+  confirmedUnsupportedEvidence,
+  resolveTileDisplay,
   formatRoleValue,
   formatDuration,
   formatDurationParts,
