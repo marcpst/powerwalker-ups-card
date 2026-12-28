@@ -7,7 +7,7 @@
 "use strict";
 
 const CARD_TYPE = "powerwalker-ups-card";
-const CARD_VERSION = "2.3.0";
+const CARD_VERSION = "2.4.0";
 const UNKNOWN_VALUE = "—";
 const OFFICIAL_MODEL = "PowerWalker VFI 1500 ICT IoT";
 const COMMERCIAL_MODEL_NAMES = Object.freeze({ "RT 1.5K": OFFICIAL_MODEL });
@@ -181,24 +181,27 @@ const TILE_BY_ID = Object.freeze(Object.fromEntries(TILE_DEFINITIONS.map((defini
 const VISIBILITY_GROUPS = Object.freeze(["main", "electrical", "battery", "diagnostics"]);
 
 
-/* Tile order is scoped to the three physical tile grids. Runtime and temperature
-   always occupy a full row; halves pair without holes. Diagnostics stays the final
-   disclosure section and sections remain ordered main → electrical → battery. */
+/* Tiles keep their default section for migration and styling defaults, while a
+   persisted tile_layout owns the actual assigned section, position and visibility.
+   Diagnostics is a terminal report, not a tile-bearing section. */
+const TILE_SECTIONS = Object.freeze(["main", "electrical", "battery"]);
 const LAYOUT_GROUPS = Object.freeze(
-  ["main", "electrical", "battery"].map((key) => Object.freeze({
+  TILE_SECTIONS.map((key) => Object.freeze({
     key,
     ids: Object.freeze(TILE_DEFINITIONS.filter((definition) => definition.section === key).map((definition) => definition.id)),
   }))
 );
 const DEFAULT_TILE_ORDER = Object.freeze(LAYOUT_GROUPS.flatMap((group) => group.ids));
+const DEFAULT_TILE_LAYOUT = Object.freeze(LAYOUT_GROUPS.flatMap((group) => (
+  group.ids.map((id, position) => Object.freeze({ id, section: group.key, position, visible: true }))
+)));
 
 function tileSpan(tileId) {
   return TILE_BY_ID[tileId] && TILE_BY_ID[tileId].span === 2 ? 2 : 1;
 }
 
-/* Returns a complete, duplicate-free order. Missing and legacy configurations use
-   defaults. A full-width tile cannot strand a half tile in an odd slot: when raw
-   YAML interleaves them, the lone half moves with the next pair after the wide row. */
+/* 2.3-compatible normalization used only to migrate legacy tile_order arrays.
+   Legacy orders had no section assignments and were scoped to the default groups. */
 function normalizeTileOrder(rawOrder) {
   const requested = Array.isArray(rawOrder) ? rawOrder : [];
   const result = [];
@@ -257,13 +260,8 @@ function replaceGroupOrder(order, groupKey, groupIds) {
   ));
 }
 
-/* Move one step in reading order. Halves move between adjacent slots within a row;
-   crossing a full-width row moves the wide row as a block, so no gaps or stretching
-   can be produced. Returns null when the tile is already at that boundary. */
-function moveTileInOrder(order, tileId, direction) {
-  if (!TILE_BY_ID[tileId] || !["up", "down"].includes(direction)) return null;
-  const groupKey = TILE_BY_ID[tileId].section;
-  const ids = order.filter((id) => TILE_BY_ID[id] && TILE_BY_ID[id].section === groupKey);
+function moveIdInRows(ids, tileId, direction) {
+  if (!["up", "down"].includes(direction)) return null;
   const rows = layoutRows(ids);
   const rowIndex = rows.findIndex((row) => row.includes(tileId));
   if (rowIndex < 0) return null;
@@ -298,11 +296,20 @@ function moveTileInOrder(order, tileId, direction) {
       }
     }
   }
-  return replaceGroupOrder(order, groupKey, rows.flat());
+  return rows.flat();
 }
 
-/* Drag/drop swaps equal-sized tiles in place. When a drag involves a full-width
-   row, the whole rows exchange positions, preserving that tile's size contract. */
+/* Legacy 2.3 helper retained for migration tests and deterministic default-group movement. */
+function moveTileInOrder(order, tileId, direction) {
+  if (!TILE_BY_ID[tileId] || !["up", "down"].includes(direction)) return null;
+  const groupKey = TILE_BY_ID[tileId].section;
+  const ids = order.filter((id) => TILE_BY_ID[id] && TILE_BY_ID[id].section === groupKey);
+  const moved = moveIdInRows(ids, tileId, direction);
+  return moved ? replaceGroupOrder(order, groupKey, moved) : null;
+}
+
+/* Legacy swap is kept as a pure compatibility helper; the layout editor now moves
+   tiles by insertion so a cross-section drop does not evict the target tile. */
 function swapTilesForDrop(order, draggedId, targetId) {
   if (!TILE_BY_ID[draggedId] || !TILE_BY_ID[targetId] || draggedId === targetId) return null;
   const groupKey = TILE_BY_ID[draggedId].section;
@@ -324,6 +331,127 @@ function swapTilesForDrop(order, draggedId, targetId) {
     rows[toRow][rows[toRow].indexOf(targetId)] = draggedId;
   }
   return replaceGroupOrder(order, groupKey, rows.flat());
+}
+
+function layoutIdsBySection(layout) {
+  const sections = Object.fromEntries(TILE_SECTIONS.map((section) => [section, []]));
+  for (const record of Array.isArray(layout) ? layout : []) {
+    if (!record || !TILE_BY_ID[record.id] || !TILE_SECTIONS.includes(record.section)) continue;
+    if (sections[record.section].includes(record.id)) continue;
+    sections[record.section].push(record.id);
+  }
+  return sections;
+}
+
+function buildTileLayout(sections, visibleById) {
+  const layout = [];
+  for (const section of TILE_SECTIONS) {
+    for (const [position, id] of sections[section].entries()) {
+      layout.push({ id, section, position, visible: visibleById[id] !== false });
+    }
+  }
+  return layout;
+}
+
+function visibleMapFromLayout(layout) {
+  return Object.fromEntries((Array.isArray(layout) ? layout : []).map((record) => [record.id, record.visible !== false]));
+}
+
+/* Canonical persisted model: one record per real tile with unique id, assigned
+   section, zero-based position in that section and visibility. A 2.3 tile_order
+   without tile_layout migrates into its old default sections, order and visibility.
+   A partial or malformed new layout is completed with missing tiles in defaults. */
+function normalizeTileLayout(rawLayout, rawOrder, rawTiles) {
+  const legacyTiles = rawTiles && typeof rawTiles === "object" && !Array.isArray(rawTiles) ? rawTiles : null;
+  const recordVisible = new Map();
+  const sections = Object.fromEntries(TILE_SECTIONS.map((section) => [section, []]));
+  if (Array.isArray(rawLayout)) {
+    const chosen = new Map();
+    rawLayout.forEach((record, index) => {
+      if (!record || typeof record !== "object" || Array.isArray(record)) return;
+      const id = record.id;
+      if (typeof id !== "string" || !TILE_BY_ID[id] || !TILE_SECTIONS.includes(record.section) || chosen.has(id)) return;
+      if (typeof record.visible === "boolean") recordVisible.set(id, record.visible);
+      const position = Number.isInteger(record.position) && record.position >= 0 ? record.position : Number.MAX_SAFE_INTEGER;
+      chosen.set(id, { id, section: record.section, position, index });
+    });
+    for (const section of TILE_SECTIONS) {
+      sections[section] = Array.from(chosen.values())
+        .filter((record) => record.section === section)
+        .sort((left, right) => left.position - right.position || left.index - right.index)
+        .map((record) => record.id);
+    }
+  } else {
+    for (const id of normalizeTileOrder(rawOrder)) sections[TILE_BY_ID[id].section].push(id);
+  }
+  const assigned = new Set(Object.values(sections).flat());
+  for (const id of TILE_IDS) {
+    if (!assigned.has(id)) sections[TILE_BY_ID[id].section].push(id);
+  }
+  const visibility = {};
+  for (const id of TILE_IDS) {
+    if (legacyTiles && legacyTiles[id] === false) visibility[id] = false;
+    else if (legacyTiles && legacyTiles[id] === true) visibility[id] = true;
+    else if (recordVisible.has(id)) visibility[id] = recordVisible.get(id);
+    else visibility[id] = true;
+  }
+  return buildTileLayout(sections, visibility);
+}
+
+function tileLayoutMap(layout) {
+  return Object.fromEntries((Array.isArray(layout) ? layout : []).map((record) => [record.id, record]));
+}
+
+/* Arrow navigation uses the complete reading order across sections. Within a
+   section it keeps the established row-aware behavior; crossing a section edge
+   transfers the tile to the adjacent section without changing its visibility. */
+function moveTileInLayout(layout, tileId, direction) {
+  const map = tileLayoutMap(layout);
+  const source = map[tileId];
+  if (!source || !["up", "down"].includes(direction)) return null;
+  const sections = layoutIdsBySection(layout);
+  const index = TILE_SECTIONS.indexOf(source.section);
+  const moved = moveIdInRows(sections[source.section], tileId, direction);
+  if (moved) {
+    sections[source.section] = moved;
+    return buildTileLayout(sections, visibleMapFromLayout(layout));
+  }
+  const otherIndex = index + (direction === "up" ? -1 : 1);
+  if (otherIndex < 0 || otherIndex >= TILE_SECTIONS.length) return null;
+  sections[source.section] = sections[source.section].filter((id) => id !== tileId);
+  if (direction === "up") sections[TILE_SECTIONS[otherIndex]].push(tileId);
+  else sections[TILE_SECTIONS[otherIndex]].unshift(tileId);
+  return buildTileLayout(sections, visibleMapFromLayout(layout));
+}
+
+/* Cross-section drag/drop inserts the dragged tile before/after a target tile or
+   appends it to a section zone. The source is removed first, so a target is never
+   evicted from its section and every tile still owns one section and position. */
+function moveTileForDrop(layout, draggedId, targetId, options = {}) {
+  const map = tileLayoutMap(layout);
+  const source = map[draggedId];
+  if (!source) return null;
+  const sections = layoutIdsBySection(layout);
+  const visible = visibleMapFromLayout(layout);
+  const target = targetId ? map[targetId] : null;
+  let destinationSection = "";
+  let targetIndex = -1;
+  if (targetId) {
+    if (!target || targetId === draggedId) return null;
+    destinationSection = target.section;
+  } else {
+    destinationSection = options.section;
+    if (!TILE_SECTIONS.includes(destinationSection)) return null;
+  }
+  sections[source.section] = sections[source.section].filter((id) => id !== draggedId);
+  if (targetId) targetIndex = sections[destinationSection].indexOf(targetId);
+  if (targetId && targetIndex < 0) return null;
+  const insertAt = targetId
+    ? targetIndex + (options.placement === "after" ? 1 : 0)
+    : sections[destinationSection].length;
+  sections[destinationSection].splice(insertAt, 0, draggedId);
+  const next = buildTileLayout(sections, visible);
+  return JSON.stringify(next) === JSON.stringify(layout) ? null : next;
 }
 
 /* Manual entity inputs remain complete but live behind Advanced. Warnings are
@@ -521,6 +649,7 @@ const STRINGS = {
   "diag.value_unavailable": { pl: "niedostępne", en: "unavailable" },
   "diag.value_missing": { pl: "brak encji", en: "entity missing" },
   "diag.value_unknown": { pl: "brak danych", en: "no data" },
+  "diag.value_invalid": { pl: "nieprawidłowa wartość", en: "invalid value" },
   "status.desc_line": { pl: "Zasilanie z sieci energetycznej", en: "Powered from utility mains" },
   "status.desc_battery": { pl: "Zasilanie z akumulatora", en: "Powered from battery" },
   "status.desc_bypass": { pl: "Obciążenie zasilane przez bypass", en: "Load powered through bypass" },
@@ -564,16 +693,17 @@ const STRINGS = {
   },
   "editor.show_section": { pl: "Pokazuj całą sekcję", en: "Show whole section" },
   "editor.show_diagnostics": { pl: "Pokazuj diagnostykę", en: "Show diagnostics" },
-  "editor.order_title": { pl: "Kolejność kafelków", en: "Tile order" },
+  "editor.order_title": { pl: "Układ kafelków", en: "Tile layout" },
   "editor.order_hint": {
-    pl: "Przeciągnij uchwyt albo użyj strzałek, aby zmienić kolejność w obrębie grupy układu. Kafelki pełnowymiarowe zawsze zajmują cały wiersz, a ukryte zachowują swoją pozycję. Zmiana kolejności nie modyfikuje mapowania encji.",
-    en: "Drag the handle or use the arrows to reorder tiles within a layout group. Full-width tiles always occupy a whole row, and hidden tiles keep their position. Reordering does not change entity mapping.",
+    pl: "Przeciągnij uchwyt na wybrany wiersz albo na koniec dowolnej sekcji. Strzałki zmieniają kolejność, a na granicy przenoszą kafelek do sąsiedniej sekcji. Kafelki pełnowymiarowe zajmują cały wiersz, a ukryte zachowują miejsce i przypisanie. Zmiana układu nie modyfikuje mapowania encji.",
+    en: "Drag the handle onto a row or onto the end of any section. Arrows change order and, at a section edge, move the tile to the adjacent section. Full-width tiles occupy a whole row, and hidden tiles keep their place and assignment. Changing the layout does not change entity mapping.",
   },
-  "editor.order_reset": { pl: "Przywróć domyślną kolejność", en: "Restore default order" },
+  "editor.order_reset": { pl: "Przywróć domyślny układ", en: "Restore default layout" },
   "editor.order_reset_done": {
-    pl: "Przywrócono domyślną kolejność kafelków.",
-    en: "Default tile order restored.",
+    pl: "Przywrócono domyślny układ kafelków.",
+    en: "Default tile layout restored.",
   },
+  "editor.order_dropzone": { pl: "Upuść tutaj: koniec sekcji", en: "Drop here: end of section" },
   "editor.order_group_main": { pl: "Układ główny", en: "Main layout" },
   "editor.order_group_electrical": { pl: "Sekcja elektryczna", en: "Electrical section" },
   "editor.order_group_battery": { pl: "Sekcja baterii", en: "Battery section" },
@@ -582,8 +712,8 @@ const STRINGS = {
   "editor.order_up": { pl: "Przenieś wyżej: {label}", en: "Move up: {label}" },
   "editor.order_down": { pl: "Przenieś niżej: {label}", en: "Move down: {label}" },
   "editor.order_position": {
-    pl: "{label}: pozycja {position} z {total}.",
-    en: "{label}: position {position} of {total}.",
+    pl: "{label}: {section}, pozycja {position} z {total}.",
+    en: "{label}: {section}, position {position} of {total}.",
   },
   "editor.advanced_kicker": { pl: "Zaawansowane", en: "Advanced" },
   "editor.entities": { pl: "Ręczne mapowanie encji", en: "Manual entity mapping" },
@@ -812,14 +942,11 @@ function normalizeConfig(raw) {
   for (const section of SECTIONS) {
     sections[section] = !(raw.sections && raw.sections[section] === false);
   }
-  const tiles = {};
-  for (const tile of TILE_IDS) {
-    // Older 2.x configurations have no `tiles`: every tile remains visible.
-    tiles[tile] = !(raw.tiles && raw.tiles[tile] === false);
-  }
+  const tileLayout = normalizeTileLayout(raw.tile_layout, raw.tile_order, raw.tiles);
+  const tiles = Object.fromEntries(tileLayout.map((record) => [record.id, record.visible]));
+  const tileOrder = tileLayout.map((record) => record.id);
   const name = typeof raw.name === "string" ? raw.name.trim() : "";
   const deviceId = typeof raw.device_id === "string" ? raw.device_id.trim() : "";
-  const tileOrder = normalizeTileOrder(raw.tile_order);
   return Object.assign({}, raw, {
     type: `custom:${CARD_TYPE}`,
     name,
@@ -828,6 +955,7 @@ function normalizeConfig(raw) {
     sections,
     tiles,
     tile_order: tileOrder,
+    tile_layout: tileLayout,
   });
 }
 
@@ -868,6 +996,13 @@ function rawState(stateObj) {
     return "";
   }
   return String(stateObj.state);
+}
+
+function readingReason(lang, status) {
+  if (status === "missing") return t(lang, "diag.value_missing");
+  if (status === "unknown") return t(lang, "diag.value_unknown");
+  if (status === "invalid") return t(lang, "diag.value_invalid");
+  return t(lang, "diag.value_unavailable");
 }
 
 function stateStatus(stateObj) {
@@ -997,8 +1132,7 @@ function formatRoleValue(role, stateObj, lang) {
   }
   if (["input_phases", "output_phases", "input_source", "bypass_phases", "battery_cells", "load_segment_count"].includes(role)) {
     const value = numericState(stateObj);
-    if (value === null) return rawState(stateObj) || UNKNOWN_VALUE;
-    return formatNumber(value, 0, lang);
+    return value === null ? UNKNOWN_VALUE : formatNumber(value, 0, lang);
   }
   if (role === "battery_runtime") {
     return formatDuration(runtimeSeconds(stateObj), lang);
@@ -1326,12 +1460,14 @@ function computeViewModel(hass, config, lang) {
     if (status !== "missing") existingCount += 1;
     const text = formatRoleValue(role, stateObj, lang);
     const reading = splitValueUnit(text);
+    const available = status === "ok" && text !== UNKNOWN_VALUE;
     roleData[role] = {
       role,
       entityId,
       stateObj,
       status,
-      available: status === "ok",
+      readingStatus: status === "ok" && !available ? "invalid" : status,
+      available,
       text,
       valueText: reading.valueText,
       unitText: reading.unitText,
@@ -2368,7 +2504,10 @@ ha-card.pw-card {
   font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift));
   line-height: 1.1;
 }
-.pw-metric-tile[data-state="unavailable"] .pw-metric-value { color: var(--pw-muted); font-weight: var(--pw-fw-body); }
+.pw-metric-tile[data-state="unavailable"] .pw-metric-value,
+.pw-metric-tile[data-state="unknown"] .pw-metric-value,
+.pw-metric-tile[data-state="missing"] .pw-metric-value,
+.pw-metric-tile[data-state="invalid"] .pw-metric-value { color: var(--pw-muted); font-weight: var(--pw-fw-body); }
 .pw-test-result-tile { gap: 5px; min-height: 84px; }
 .pw-test-result-tile .pw-metric-reading { margin-top: auto; }
 .pw-test-result-tile .pw-metric-value {
@@ -2384,12 +2523,12 @@ ha-card.pw-card {
 }
 /* On colored result surfaces the glyph uses strong theme text inside a subtle
    ring instead of a muted filled well, keeping icon contrast over every light layer. */
-.pw-battery-details-grid .pw-test-result-tile .pw-icon-well {
+.pw-test-result-tile .pw-icon-well {
   color: var(--pw-text-strong);
   background: transparent;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pw-text-strong) 20%, transparent);
 }
-.pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"] {
+.pw-test-result-tile[data-test-tone="ok"] {
   --pw-test-color: var(--success-color, #43a047);
   --pw-test-base: color-mix(in srgb, var(--pw-test-color) 14%, var(--pw-surface));
   --pw-test-wash:
@@ -2400,7 +2539,7 @@ ha-card.pw-card {
   background-image: var(--pw-test-wash);
   box-shadow: none;
 }
-.pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] {
+.pw-test-result-tile[data-test-tone="danger"] {
   --pw-test-color: var(--warning-color, #ffa600);
   --pw-test-base: color-mix(in srgb, var(--pw-test-color) 14%, var(--pw-surface));
   --pw-test-wash:
@@ -2411,35 +2550,38 @@ ha-card.pw-card {
   background-image: var(--pw-test-wash);
   box-shadow: none;
 }
-.pw-battery-details-grid .pw-test-result-tile[data-test-tone="neutral"] {
+.pw-test-result-tile[data-test-tone="neutral"] {
   background-color: var(--pw-surface-2);
   background-image: none;
 }
-.pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"]:hover:not(:disabled),
-.pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"]:hover:not(:disabled) {
+.pw-test-result-tile[data-test-tone="ok"]:hover:not(:disabled),
+.pw-test-result-tile[data-test-tone="danger"]:hover:not(:disabled) {
   background-color: color-mix(in srgb, var(--pw-test-color) 20%, var(--pw-surface));
   background-image: var(--pw-test-wash);
 }
-.pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"] .pw-tile-head,
-.pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"] .pw-test-date,
-.pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"] .pw-metric-reading,
-.pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] .pw-tile-head,
-.pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] .pw-test-date,
-.pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] .pw-metric-reading { color: var(--pw-text-strong); }
+.pw-test-result-tile[data-test-tone="ok"] .pw-tile-head,
+.pw-test-result-tile[data-test-tone="ok"] .pw-test-date,
+.pw-test-result-tile[data-test-tone="ok"] .pw-metric-reading,
+.pw-test-result-tile[data-test-tone="danger"] .pw-tile-head,
+.pw-test-result-tile[data-test-tone="danger"] .pw-test-date,
+.pw-test-result-tile[data-test-tone="danger"] .pw-metric-reading { color: var(--pw-text-strong); }
 
 /* Decorative washes are removed for users who ask for more contrast or reduced transparency. */
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   .pw-runtime-tile,
-  .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"],
-  .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] { background-color: var(--pw-surface-2) !important; background-image: none !important; }
+  .pw-test-result-tile[data-test-tone="ok"],
+  .pw-test-result-tile[data-test-tone="danger"] { background-color: var(--pw-surface-2) !important; background-image: none !important; }
 }
 @media (forced-colors: active) {
   .pw-runtime-tile,
-  .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"],
-  .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] { background-color: var(--pw-surface-2) !important; background-image: none !important; }
+  .pw-test-result-tile[data-test-tone="ok"],
+  .pw-test-result-tile[data-test-tone="danger"] { background-color: var(--pw-surface-2) !important; background-image: none !important; }
   .pw-battery-segment { border: 1px solid CanvasText; background-color: Canvas !important; }
   .pw-battery-segment.is-filled { background-color: CanvasText !important; }
   .pw-battery-tile[data-state="unavailable"] .pw-battery-segments { opacity: 1; }
+  .pw-diagnostics { --pw-terminal-bg: Canvas; --pw-terminal-border: CanvasText; --pw-terminal-rule: CanvasText; --pw-terminal-hover: Highlight; --pw-terminal-active: Highlight; --pw-terminal-chevron: Canvas; --pw-terminal-label: CanvasText; --pw-terminal-title: CanvasText; --pw-terminal-value: CanvasText; --pw-terminal-danger: CanvasText; }
+  .pw-terminal-row-interactive:hover:not(:disabled), .pw-terminal-row-interactive:active:not(:disabled) { color: HighlightText; }
+  .pw-terminal-row-interactive:hover:not(:disabled) .pw-terminal-key, .pw-terminal-row-interactive:hover:not(:disabled) .pw-terminal-value, .pw-terminal-row-interactive:active:not(:disabled) .pw-terminal-key, .pw-terminal-row-interactive:active:not(:disabled) .pw-terminal-value { color: HighlightText; }
 }
 
 /* Temperature tile — WANAS Adaptive ΔT pattern: bubble header, dominant value, accent chart behind lower area */
@@ -2601,14 +2743,19 @@ ha-card.pw-card {
 .pw-elec-cell:disabled { cursor: default; }
 .pw-elec-cell[data-state="unavailable"] { color: var(--pw-muted); }
 
-/* Diagnostics: compact monospace report with a native disclosure header. */
+/* Diagnostics: a deliberately dark terminal screen with one subtle container frame.
+   It stays readable in light and dark HA themes and does not read theme-private tokens. */
 .pw-diagnostics {
-  --pw-terminal-bg: color-mix(in srgb, var(--pw-text) 5%, var(--pw-surface));
-  /* Keep terminal labels legible on the tinted screen even when a theme's secondary text is too dim. */
-  --pw-terminal-muted: color-mix(in srgb, var(--pw-text) 68%, var(--pw-surface));
-  --pw-terminal-border: color-mix(in srgb, var(--pw-text) 17%, transparent);
-  --pw-terminal-rule: color-mix(in srgb, var(--pw-text) 11%, transparent);
-  --pw-terminal-hover: color-mix(in srgb, var(--pw-text) 7%, transparent);
+  --pw-terminal-bg: #101510;
+  --pw-terminal-border: #304235;
+  --pw-terminal-rule: #26372b;
+  --pw-terminal-hover: #18251c;
+  --pw-terminal-active: #223329;
+  --pw-terminal-chevron: #19251d;
+  --pw-terminal-label: #9caea0;
+  --pw-terminal-title: #d4e2d8;
+  --pw-terminal-value: #8dff9a;
+  --pw-terminal-danger: #ffb4a8;
   min-width: 0;
 }
 .pw-diag-summary {
@@ -2620,7 +2767,7 @@ ha-card.pw-card {
   border: var(--pw-line-width) solid var(--pw-terminal-border);
   border-radius: var(--pw-tile-radius);
   background: var(--pw-terminal-bg);
-  color: var(--pw-text);
+  color: var(--pw-terminal-title);
   font-family: var(--pw-font-code);
   font-size: var(--pw-fs-m);
   font-weight: var(--pw-fw-medium);
@@ -2629,12 +2776,12 @@ ha-card.pw-card {
   cursor: pointer;
   transition: background-color 0.2s ease, border-color 0.2s ease;
 }
-.pw-diag-summary:hover { background: var(--pw-surface-3); }
+.pw-diag-summary:hover { background: var(--pw-terminal-hover); }
 .pw-diag-summary::-webkit-details-marker { display: none; }
-.pw-diag-summary:focus-visible { outline: 2px solid var(--pw-accent); outline-offset: 2px; }
+.pw-diag-summary:focus-visible { outline: 2px solid var(--pw-terminal-value); outline-offset: 2px; }
 .pw-terminal-prompt {
   flex: none;
-  color: var(--pw-accent);
+  color: var(--pw-terminal-value);
   font-family: var(--pw-font-code);
   font-weight: var(--pw-fw-bold);
   letter-spacing: -0.04em;
@@ -2649,8 +2796,8 @@ ha-card.pw-card {
   height: 28px;
   margin-left: auto;
   border-radius: var(--pw-circle);
-  background: var(--pw-surface);
-  color: var(--pw-terminal-muted);
+  background: var(--pw-terminal-chevron);
+  color: var(--pw-terminal-label);
 }
 .pw-summary-chevron .pw-icon { width: 18px; height: 18px; --mdc-icon-size: 18px; }
 .pw-diagnostics[open] > .pw-diag-summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
@@ -2663,7 +2810,7 @@ ha-card.pw-card {
   border-top: 0;
   border-radius: 0 0 var(--pw-tile-radius) var(--pw-tile-radius);
   background: var(--pw-terminal-bg);
-  color: var(--pw-text);
+  color: var(--pw-terminal-label);
   font-family: var(--pw-font-code);
   font-size: var(--pw-fs-s);
   line-height: 1.45;
@@ -2678,13 +2825,11 @@ ha-card.pw-card {
 .pw-terminal-section-title {
   margin: 0 0 5px;
   padding: 0 calc(6px * var(--pw-pad));
-  color: var(--pw-terminal-muted);
+  color: var(--pw-terminal-label);
   font-family: inherit;
   font-size: var(--pw-fs-xs);
   font-weight: var(--pw-fw-bold);
   line-height: var(--pw-lh-condensed);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   overflow-wrap: anywhere;
 }
 .pw-terminal-rows { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -2700,36 +2845,39 @@ ha-card.pw-card {
   border: 0;
   border-radius: var(--pw-radius-sm);
   background: transparent;
-  color: var(--pw-text);
+  color: var(--pw-terminal-label);
   font: inherit;
   line-height: inherit;
   text-align: left;
 }
 .pw-terminal-key {
   min-width: 0;
-  color: var(--pw-terminal-muted);
+  color: var(--pw-terminal-label);
+  font-family: var(--pw-font-code);
   font-size: var(--pw-fs-xs);
-  font-weight: var(--pw-fw-medium);
-  letter-spacing: 0.035em;
-  text-transform: uppercase;
+  font-weight: 400;
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 .pw-terminal-value {
   min-width: 0;
-  color: var(--pw-text-strong);
+  color: var(--pw-terminal-value);
+  font-family: var(--pw-font-code);
   font-size: var(--pw-fs-s);
-  font-weight: var(--pw-fw-medium);
+  font-weight: var(--pw-fw-semibold);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 .pw-terminal-row-interactive { min-height: 32px; cursor: pointer; transition: background-color 0.16s ease; }
 .pw-terminal-row-interactive:hover:not(:disabled) { background: var(--pw-terminal-hover); }
-.pw-terminal-row-interactive:active:not(:disabled) { background: var(--pw-terminal-rule); }
+.pw-terminal-row-interactive:active:not(:disabled) { background: var(--pw-terminal-active); }
+.pw-terminal-row-interactive:focus-visible { outline: 2px solid var(--pw-terminal-value); outline-offset: -2px; }
 .pw-terminal-row-interactive:disabled { cursor: default; }
 .pw-terminal-row[data-state="unavailable"] .pw-terminal-value,
 .pw-terminal-row[data-state="unknown"] .pw-terminal-value,
-.pw-terminal-row[data-state="missing"] .pw-terminal-value { color: var(--pw-terminal-muted); font-weight: var(--pw-fw-body); }
-.pw-terminal-row[data-tone="danger"] .pw-terminal-value { color: var(--pw-danger); font-weight: var(--pw-fw-semibold); }
+.pw-terminal-row[data-state="missing"] .pw-terminal-value,
+.pw-terminal-row[data-state="invalid"] .pw-terminal-value { color: var(--pw-terminal-label); font-weight: var(--pw-fw-body); }
+.pw-terminal-row[data-tone="danger"] .pw-terminal-value { color: var(--pw-terminal-danger); font-weight: var(--pw-fw-semibold); }
 
 /* Empty state: readable when no own entities are configured */
 .pw-state {
@@ -2866,13 +3014,20 @@ summary:focus-visible {
 .pw-order-reset:focus-visible, .pw-order-btn:focus-visible { outline: 2px solid var(--pe-accent); outline-offset: 2px; }
 .pw-order-reset:disabled, .pw-order-btn:disabled { opacity: 0.38; cursor: default; }
 .pw-order-groups { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
-.pw-order-group { min-width: 0; overflow: clip; border: 1px solid var(--pe-line); border-radius: calc(var(--pe-radius) * 0.9); background: var(--pe-surface-2); }
+.pw-order-group { position: relative; min-width: 0; overflow: clip; border: 1px solid var(--pe-line); border-radius: calc(var(--pe-radius) * 0.9); background: var(--pe-surface-2); transition: border-color 0.16s ease; }
+.pw-order-group.is-drop-target-section { border-color: color-mix(in srgb, var(--pe-accent) 55%, var(--pe-line)); }
 .pw-order-group-title { padding: 9px 11px; background: color-mix(in srgb, var(--pe-surface) 58%, transparent); }
 .pw-order-list { list-style: none; display: flex; flex-direction: column; gap: 0; min-width: 0; margin: 0; padding: 0; }
-.pw-order-row { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 52px; padding: 5px 6px 5px 4px; border-top: 1px solid var(--pe-line); color: var(--pe-text); background: transparent; transition: background-color 0.16s ease, opacity 0.16s ease; }
+.pw-order-row { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 52px; padding: 5px 6px 5px 4px; border-top: 1px solid var(--pe-line); color: var(--pe-text); background: transparent; transition: background-color 0.16s ease, opacity 0.16s ease; }
 .pw-order-row.is-hidden-tile { background: color-mix(in srgb, var(--pe-text) 3%, transparent); }
 .pw-order-row.is-dragging { opacity: 0.48; }
-.pw-order-row.is-drop-target { outline: 2px dashed var(--pe-accent); outline-offset: -2px; background: color-mix(in srgb, var(--pe-accent) 10%, var(--pe-surface-2)); }
+.pw-order-row.is-drop-target { background: color-mix(in srgb, var(--pe-accent) 12%, var(--pe-surface-2)); }
+.pw-order-row.is-drop-before::before,
+.pw-order-row.is-drop-after::after { content: ""; position: absolute; z-index: 2; left: 6px; right: 6px; height: 3px; border-radius: 999px; background: var(--pe-accent); pointer-events: none; }
+.pw-order-row.is-drop-before::before { top: 0; }
+.pw-order-row.is-drop-after::after { bottom: 0; }
+.pw-order-dropzone { display: flex; align-items: center; justify-content: center; min-height: 36px; padding: 7px 10px; border-top: 1px dashed var(--pe-line); color: var(--pe-muted); font-size: var(--pe-fs-xs); font-weight: var(--pe-fw-medium); line-height: 1.3; text-align: center; transition: background-color 0.16s ease, color 0.16s ease; }
+.pw-order-dropzone.is-drop-target { outline: 2px dashed var(--pe-accent); outline-offset: -4px; background: color-mix(in srgb, var(--pe-accent) 12%, var(--pe-surface)); color: var(--pe-text); }
 .pw-order-handle { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; min-height: 40px; border-radius: calc(var(--pe-radius) * 0.5); color: var(--pe-muted); font-family: var(--pe-font-code); font-size: var(--pe-fs-m); font-weight: 400; line-height: 1; letter-spacing: -0.12em; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .pw-order-handle:hover { color: var(--pe-text); background: color-mix(in srgb, var(--pe-text) 8%, transparent); }
 .pw-order-handle:active { cursor: grabbing; }
@@ -2907,9 +3062,11 @@ summary:focus-visible {
   .pw-order-btn { width: 40px; }
 }
 @media (forced-colors: active) {
-  .pw-editor .pw-visibility-group, .pw-editor .pw-editor-advanced, .pw-editor .pw-mapping-group, .pw-editor-panel, .pw-order-group, .pw-order-row, .pw-order-btn, .pw-order-reset { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .pw-editor .pw-visibility-group, .pw-editor .pw-editor-advanced, .pw-editor .pw-mapping-group, .pw-editor-panel, .pw-order-group, .pw-order-row, .pw-order-btn, .pw-order-reset, .pw-order-dropzone { border-color: CanvasText; background: Canvas; color: CanvasText; }
   .pw-editor .pw-vis-row:hover { background: Highlight; color: HighlightText; }
-  .pw-order-row.is-drop-target { outline-color: Highlight; background: Canvas; }
+  .pw-order-group.is-drop-target-section { border-color: Highlight; }
+  .pw-order-row.is-drop-target, .pw-order-dropzone.is-drop-target { outline: 2px dashed Highlight; outline-offset: -2px; background: Canvas; color: CanvasText; }
+  .pw-order-row.is-drop-before::before, .pw-order-row.is-drop-after::after { background: Highlight; }
 }
 
 `;
@@ -3157,6 +3314,7 @@ class PowerWalkerUpsCard extends HTMLElement {
       sections: Object.assign({}, this._config.sections),
       tiles: Object.assign({}, this._config.tiles),
       tile_order: [...this._config.tile_order],
+      tile_layout: this._config.tile_layout.map((record) => Object.assign({}, record)),
     });
   }
 
@@ -3849,14 +4007,14 @@ class PowerWalkerUpsCard extends HTMLElement {
     this.dispatchEvent(event);
   }
 
-  _applyTileOrder() {
+  _applyTileLayout() {
     const refs = this._refs;
     if (!refs || !refs.grids || !this._config) return;
-    for (const group of LAYOUT_GROUPS) {
-      const grid = refs.grids[group.key];
+    const sections = layoutIdsBySection(this._config.tile_layout);
+    for (const section of TILE_SECTIONS) {
+      const grid = refs.grids[section];
       if (!grid) continue;
-      const orderedNodes = this._config.tile_order
-        .filter((id) => TILE_BY_ID[id] && TILE_BY_ID[id].section === group.key)
+      const orderedNodes = sections[section]
         .map((id) => refs.node[TILE_BY_ID[id].ref || `${id}Tile`])
         .filter(Boolean);
       const current = Array.from(grid.children || []);
@@ -3900,7 +4058,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     this._updateText("workStatus", view.workMode.label);
     setAttr(refs.node.workStatus, "aria-label", t(lang, "hero.mode", { value: view.workMode.label }));
 
-    this._applyTileOrder();
+    this._applyTileLayout();
     toggleHidden(refs.node.setup, !view.noEntities);
     toggleHidden(refs.node.content, view.noEntities);
     if (view.noEntities) {
@@ -3908,15 +4066,18 @@ class PowerWalkerUpsCard extends HTMLElement {
       return;
     }
 
+    const layout = this._config.tile_layout;
     for (const tile of TILE_DEFINITIONS) {
       const tileNode = refs.node[tile.ref || `${tile.id}Tile`];
-      const tileVisible = !(this._config.tiles && this._config.tiles[tile.id] === false);
-      toggleHidden(tileNode, !tileVisible || this._config.sections[tile.section] === false);
+      const assigned = layout.find((record) => record.id === tile.id);
+      const section = assigned ? assigned.section : tile.section;
+      const tileVisible = assigned ? assigned.visible !== false : !(this._config.tiles && this._config.tiles[tile.id] === false);
+      toggleHidden(tileNode, !tileVisible || this._config.sections[section] === false);
     }
     for (const section of SECTIONS) {
       const explicitlyHidden = Boolean(this._config.sections && this._config.sections[section] === false);
-      const hasVisibleTiles = section === "diagnostics" || TILE_DEFINITIONS.some(
-        (tile) => tile.section === section && !(this._config.tiles && this._config.tiles[tile.id] === false)
+      const hasVisibleTiles = section === "diagnostics" || layout.some(
+        (record) => record.section === section && record.visible !== false
       );
       toggleHidden(refs.sections[section], explicitlyHidden || !hasVisibleTiles);
     }
@@ -3941,9 +4102,7 @@ class PowerWalkerUpsCard extends HTMLElement {
       if (!info) continue;
       let displayText = info.text;
       if (entry.diagnostic && !info.available) {
-        if (info.status === "missing") displayText = t(lang, "diag.value_missing");
-        else if (info.status === "unknown") displayText = t(lang, "diag.value_unknown");
-        else displayText = t(lang, "diag.value_unavailable");
+        displayText = readingReason(lang, info.readingStatus);
       }
       if (!entry.manualText) {
         if (this._textCache.get(entry.key) !== displayText) {
@@ -3958,9 +4117,11 @@ class PowerWalkerUpsCard extends HTMLElement {
       const hasState = Boolean(info.stateObj);
       setButtonEnabled(entry.button, hasState);
       setAttr(entry.button, "data-entity", hasState ? info.entityId : "");
-      setAttr(entry.button, "data-state", info.available ? "ok" : info.status);
+      setAttr(entry.button, "data-state", info.available ? "ok" : info.readingStatus);
+      setAttr(entry.button, "data-reading-state", info.available ? "ok" : info.readingStatus);
       const label = displayRoleLabel(lang, entry.role, view.phaseCount);
-      const action = t(lang, "aria.open", { label }) + `: ${displayText}`;
+      const announcedValue = info.available ? displayText : readingReason(lang, info.readingStatus);
+      const action = t(lang, "aria.open", { label }) + `: ${announcedValue}`;
       setAttr(entry.button, "aria-label", action);
     }
 
@@ -3985,7 +4146,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     setAttr(refs.node.loadGauge, "data-active-ticks", String(view.load.activeTicks));
     toggleHidden(refs.node.loadWarning, !view.load.warning);
     this._updateText("loadWarning", view.load.warningLabel);
-    setAttr(refs.node.loadTile, "aria-label", t(lang, "aria.load", { value: view.load.text }));
+    setAttr(refs.node.loadTile, "aria-label", t(lang, "aria.load", { value: view.load.available ? view.load.text : readingReason(lang, view.roleData.output_load_r.readingStatus) }));
 
     /* Battery tile: displayed integer percentage and filled segment count use the same rounding. */
     setAttr(refs.node.batteryTile, "data-tone", view.battery.tone);
@@ -4002,7 +4163,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     toggleHidden(refs.text.batteryUnit, !view.battery.unitText);
     this._updateText("batteryStatus", view.battery.statusDescription);
     setAttr(refs.node.batteryStatusBox, "data-tone", view.battery.statusTone);
-    setAttr(refs.node.batteryTile, "aria-label", t(lang, "aria.battery", { value: view.battery.text }));
+    setAttr(refs.node.batteryTile, "aria-label", t(lang, "aria.battery", { value: view.battery.available ? view.battery.text : readingReason(lang, view.roleData.battery_level.readingStatus) }));
 
     /* Runtime: HH:MM:SS or a dash, never a fabricated 00:00:00 */
     const runtimeClockOk = Boolean(view.runtime.clock && view.runtime.clock.available);
@@ -4016,7 +4177,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     } else {
       this._updateText("runtimeEmpty", UNKNOWN_VALUE);
     }
-    setAttr(refs.node.runtimeTile, "aria-label", `${t(lang, "label.battery_runtime")}: ${view.runtime.clockText}`);
+    setAttr(refs.node.runtimeTile, "aria-label", `${t(lang, "label.battery_runtime")}: ${runtimeClockOk ? view.runtime.clockText : readingReason(lang, view.roleData.battery_runtime.readingStatus)}`);
 
     /* Temperature tile and sparkline: compact history, colour reflects only the battery test result */
     const tempInfo = view.roleData.temperature;
@@ -4024,7 +4185,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     setAttr(refs.node.tempTile, "data-state", view.temperatureStatus.available ? "ok" : "unavailable");
     setAttr(refs.node.tempTile, "data-chart-tone", view.batteryTest.tone);
     this._renderTemperatureGraph(view);
-    setAttr(refs.node.tempTile, "aria-label", `${displayRoleLabel(lang, "temperature", view.phaseCount)}: ${tempInfo.text}`);
+    setAttr(refs.node.tempTile, "aria-label", `${displayRoleLabel(lang, "temperature", view.phaseCount)}: ${view.temperatureStatus.available ? tempInfo.text : readingReason(lang, tempInfo.readingStatus)}`);
     this._ensureTemperatureHistory(view);
 
     /* Multi-phase table */
@@ -4085,9 +4246,12 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     this._orderLive = null;
     this._orderButtons = {};
     this._orderRows = {};
+    this._orderGroups = {};
+    this._orderDropzones = {};
     this._orderSignature = "";
     this._draggedTile = null;
     this._dragOverTile = null;
+    this._dropTarget = null;
   }
 
   setConfig(config) {
@@ -4133,9 +4297,12 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     this._orderLive = null;
     this._orderButtons = {};
     this._orderRows = {};
+    this._orderGroups = {};
+    this._orderDropzones = {};
     this._orderSignature = "";
     this._draggedTile = null;
     this._dragOverTile = null;
+    this._dropTarget = null;
     this._deviceSignature = "";
     this._datalistSignature = "";
 
@@ -4245,7 +4412,7 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     append(visibility, groups);
     append(controls, visibility);
 
-    /* Ordering stays inside layout groups; controls work for visible and hidden tiles. */
+    /* Layout controls move every visible or hidden tile within and between the three tile sections. */
     const order = createElement("section", "pw-editor-panel pw-editor-order");
     order.setAttribute("aria-labelledby", "pw-editor-order-title");
     const orderHead = createElement("div", "pw-editor-section-head");
@@ -4257,7 +4424,7 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     const reset = createElement("button", "pw-order-reset", t(lang, "editor.order_reset"));
     reset.setAttribute("type", "button");
     reset.setAttribute("data-order-reset", "");
-    reset.addEventListener("click", () => this._resetTileOrder());
+    reset.addEventListener("click", () => this._resetTileLayout());
     append(toolbar, reset);
     append(order, toolbar);
     const orderGroups = createElement("div", "pw-order-groups");
@@ -4366,20 +4533,25 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
   }
 
   _tileEffectivelyHidden(tileId) {
-    const definition = TILE_BY_ID[tileId];
-    return Boolean(definition && (this._config.tiles[tileId] === false || this._config.sections[definition.section] === false));
+    const record = tileLayoutMap(this._config.tile_layout)[tileId];
+    const section = record ? record.section : (TILE_BY_ID[tileId] || {}).section;
+    return Boolean(section && (this._config.tiles[tileId] === false || this._config.sections[section] === false));
+  }
+
+  _layoutStructure(layout) {
+    return JSON.stringify((layout || []).map((record) => [record.id, record.section, record.position]));
   }
 
   _updateOrderResetState() {
     if (!this._orderReset || !this._config) return;
-    setButtonEnabled(this._orderReset, JSON.stringify(this._config.tile_order) !== JSON.stringify(DEFAULT_TILE_ORDER));
+    setButtonEnabled(this._orderReset, this._layoutStructure(this._config.tile_layout) !== this._layoutStructure(DEFAULT_TILE_LAYOUT));
   }
 
   _syncOrderRows() {
     if (!this._built || !this._orderGroupsContainer || !this._config) return;
     const lang = this._language || "en";
     const hiddenSignature = TILE_IDS.map((id) => [id, this._tileEffectivelyHidden(id)]);
-    const signature = JSON.stringify([lang, this._config.tile_order, hiddenSignature]);
+    const signature = JSON.stringify([lang, this._config.tile_layout, hiddenSignature]);
     if (signature === this._orderSignature && this._orderGroupsContainer.children.length) {
       this._updateOrderResetState();
       return;
@@ -4387,8 +4559,11 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     this._orderSignature = signature;
     this._orderButtons = {};
     this._orderRows = {};
+    this._orderGroups = {};
+    this._orderDropzones = {};
     this._draggedTile = null;
     this._dragOverTile = null;
+    this._dropTarget = null;
     const container = this._orderGroupsContainer;
     while (container.firstChild) container.removeChild(container.firstChild);
 
@@ -4400,7 +4575,7 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
       heading.setAttribute("id", headingId);
       const list = createElement("ol", "pw-order-list");
       list.setAttribute("aria-labelledby", headingId);
-      const ids = this._config.tile_order.filter((id) => group.ids.includes(id));
+      const ids = this._config.tile_layout.filter((record) => record.section === group.key).map((record) => record.id);
       for (const id of ids) {
         const label = displayRoleLabel(lang, id, 1);
         const row = createElement("li", `pw-order-row${this._tileEffectivelyHidden(id) ? " is-hidden-tile" : ""}`);
@@ -4428,28 +4603,45 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
         };
         const up = makeButton("up", "↑");
         const down = makeButton("down", "↓");
-        setButtonEnabled(up, moveTileInOrder(this._config.tile_order, id, "up") !== null);
-        setButtonEnabled(down, moveTileInOrder(this._config.tile_order, id, "down") !== null);
+        setButtonEnabled(up, moveTileInLayout(this._config.tile_layout, id, "up") !== null);
+        setButtonEnabled(down, moveTileInLayout(this._config.tile_layout, id, "down") !== null);
         append(row, up, down);
         row.addEventListener("dragover", (event) => this._handleDragOver(event, id, row));
         row.addEventListener("dragleave", (event) => this._handleDragLeave(event, id, row));
-        row.addEventListener("drop", (event) => this._handleDrop(event, id));
+        row.addEventListener("drop", (event) => this._handleDrop(event, { kind: "tile", tileId: id }));
         append(list, row);
         this._orderRows[id] = row;
         this._orderButtons[id] = { up, down, handle };
       }
-      append(section, heading, list);
+      const dropzone = createElement("div", "pw-order-dropzone", t(lang, "editor.order_dropzone"));
+      dropzone.setAttribute("data-order-dropzone", group.key);
+      dropzone.addEventListener("dragover", (event) => this._handleSectionDragOver(event, group.key, dropzone));
+      dropzone.addEventListener("dragleave", (event) => this._handleSectionDragLeave(event, group.key, dropzone));
+      dropzone.addEventListener("drop", (event) => this._handleDrop(event, { kind: "section", section: group.key }));
+      append(section, heading, list, dropzone);
       append(container, section);
+      this._orderGroups[group.key] = section;
+      this._orderDropzones[group.key] = dropzone;
     }
     this._updateOrderResetState();
   }
 
-  _clearDragDecorations() {
+  _clearDropMarks() {
     for (const row of Object.values(this._orderRows)) {
-      toggleClass(row, "is-dragging", false);
       toggleClass(row, "is-drop-target", false);
+      toggleClass(row, "is-drop-before", false);
+      toggleClass(row, "is-drop-after", false);
+      removeAttr(row, "data-drop-position");
     }
+    for (const group of Object.values(this._orderGroups)) toggleClass(group, "is-drop-target-section", false);
+    for (const dropzone of Object.values(this._orderDropzones)) toggleClass(dropzone, "is-drop-target", false);
     this._dragOverTile = null;
+    this._dropTarget = null;
+  }
+
+  _clearDragDecorations() {
+    this._clearDropMarks();
+    for (const row of Object.values(this._orderRows)) toggleClass(row, "is-dragging", false);
   }
 
   _finishDrag() {
@@ -4458,9 +4650,9 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
   }
 
   _handleDragStart(event, tileId, row, handle) {
-    if (!this._config || !TILE_BY_ID[tileId]) return;
-    this._draggedTile = tileId;
+    if (!this._config || !TILE_BY_ID[tileId] || !tileLayoutMap(this._config.tile_layout)[tileId]) return;
     this._clearDragDecorations();
+    this._draggedTile = tileId;
     toggleClass(row, "is-dragging", true);
     if (event && event.dataTransfer) {
       try {
@@ -4473,40 +4665,94 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     setAttr(handle, "title", t(this._language || "en", "editor.order_drag", { label: displayRoleLabel(this._language || "en", tileId, 1) }));
   }
 
-  _canDrop(tileId) {
-    return Boolean(this._draggedTile && swapTilesForDrop(this._config.tile_order, this._draggedTile, tileId));
+  _placementForEvent(event, row) {
+    if (!event || !Number.isFinite(event.clientY) || !row || typeof row.getBoundingClientRect !== "function") return "before";
+    const rect = row.getBoundingClientRect();
+    if (!rect || !(rect.height > 0)) return "before";
+    return event.clientY > rect.top + rect.height / 2 ? "after" : "before";
+  }
+
+  _setDropHighlight(target) {
+    this._clearDropMarks();
+    this._dropTarget = target;
+    const group = this._orderGroups[target.section];
+    if (group) toggleClass(group, "is-drop-target-section", true);
+    if (target.kind === "tile") {
+      const row = this._orderRows[target.id];
+      if (!row) return;
+      toggleClass(row, "is-drop-target", true);
+      toggleClass(row, target.placement === "after" ? "is-drop-after" : "is-drop-before", true);
+      setAttr(row, "data-drop-position", target.placement);
+      this._dragOverTile = target.id;
+    } else {
+      const dropzone = this._orderDropzones[target.section];
+      if (dropzone) toggleClass(dropzone, "is-drop-target", true);
+    }
   }
 
   _handleDragOver(event, tileId, row) {
-    if (!this._config || !this._canDrop(tileId)) return;
+    if (!this._config || !this._draggedTile || this._draggedTile === tileId) return;
+    const placement = this._placementForEvent(event, row);
+    const nextLayout = moveTileForDrop(this._config.tile_layout, this._draggedTile, tileId, { placement });
+    if (!nextLayout) {
+      if (this._dropTarget && this._dropTarget.kind === "tile" && this._dropTarget.id === tileId) this._clearDropMarks();
+      return;
+    }
     if (event && typeof event.preventDefault === "function") event.preventDefault();
     if (event && event.dataTransfer) {
       try { event.dataTransfer.dropEffect = "move"; } catch (_err) { /* read-only synthetic DataTransfer */ }
     }
-    if (this._dragOverTile !== tileId) {
-      if (this._dragOverTile && this._orderRows[this._dragOverTile]) toggleClass(this._orderRows[this._dragOverTile], "is-drop-target", false);
-      this._dragOverTile = tileId;
-      toggleClass(row, "is-drop-target", true);
-    }
+    const target = tileLayoutMap(this._config.tile_layout)[tileId];
+    const current = this._dropTarget;
+    if (current && current.kind === "tile" && current.id === tileId && current.placement === placement && current.section === target.section) return;
+    this._setDropHighlight({ kind: "tile", id: tileId, section: target.section, placement });
   }
 
   _handleDragLeave(event, tileId, row) {
     if (event && event.relatedTarget && typeof row.contains === "function" && row.contains(event.relatedTarget)) return;
-    toggleClass(row, "is-drop-target", false);
-    if (this._dragOverTile === tileId) this._dragOverTile = null;
+    if (this._dropTarget && this._dropTarget.kind === "tile" && this._dropTarget.id === tileId) this._clearDropMarks();
   }
 
-  _handleDrop(event, targetId) {
+  _handleSectionDragOver(event, sectionKey, dropzone) {
+    if (!this._config || !this._draggedTile) return;
+    const nextLayout = moveTileForDrop(this._config.tile_layout, this._draggedTile, null, { section: sectionKey });
+    if (!nextLayout) {
+      if (this._dropTarget && this._dropTarget.kind === "section" && this._dropTarget.section === sectionKey) this._clearDropMarks();
+      return;
+    }
+    if (event && typeof event.preventDefault === "function") event.preventDefault();
+    if (event && event.dataTransfer) {
+      try { event.dataTransfer.dropEffect = "move"; } catch (_err) { /* read-only synthetic DataTransfer */ }
+    }
+    const current = this._dropTarget;
+    if (current && current.kind === "section" && current.section === sectionKey) return;
+    this._setDropHighlight({ kind: "section", section: sectionKey });
+  }
+
+  _handleSectionDragLeave(event, sectionKey, dropzone) {
+    if (event && event.relatedTarget && typeof dropzone.contains === "function" && dropzone.contains(event.relatedTarget)) return;
+    if (this._dropTarget && this._dropTarget.kind === "section" && this._dropTarget.section === sectionKey) this._clearDropMarks();
+  }
+
+  _handleDrop(event, target) {
     if (!this._config) return;
     let source = this._draggedTile;
     if (!source && event && event.dataTransfer && typeof event.dataTransfer.getData === "function") {
       try { source = event.dataTransfer.getData("text/plain"); } catch (_err) { source = null; }
     }
-    const nextOrder = source ? swapTilesForDrop(this._config.tile_order, source, targetId) : null;
-    if (!nextOrder) return;
+    if (!source || !tileLayoutMap(this._config.tile_layout)[source]) return;
+    let nextLayout = null;
+    if (target.kind === "section") {
+      nextLayout = moveTileForDrop(this._config.tile_layout, source, null, { section: target.section });
+    } else {
+      let placement = this._dropTarget && this._dropTarget.kind === "tile" && this._dropTarget.id === target.tileId ? this._dropTarget.placement : null;
+      if (!placement) placement = this._placementForEvent(event, this._orderRows[target.tileId]);
+      nextLayout = moveTileForDrop(this._config.tile_layout, source, target.tileId, { placement });
+    }
+    if (!nextLayout) return;
     if (event && typeof event.preventDefault === "function") event.preventDefault();
     this._finishDrag();
-    this._commitTileOrder(nextOrder, { focusTile: source, preferredAction: null, announce: true });
+    this._commitTileLayout(nextLayout, { focusTile: source, preferredAction: null, announce: true });
   }
 
   _cloneCurrentConfig() {
@@ -4515,25 +4761,31 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
       sections: Object.assign({}, this._config.sections),
       tiles: Object.assign({}, this._config.tiles),
       tile_order: [...this._config.tile_order],
+      tile_layout: this._config.tile_layout.map((record) => Object.assign({}, record)),
     });
   }
 
-  _announceOrder(tileId, order) {
+  _announceLayout(tileId, layout) {
     if (!this._orderLive) return;
     const lang = this._language || "en";
-    const groupKey = TILE_BY_ID[tileId].section;
-    const groupIds = order.filter((id) => TILE_BY_ID[id] && TILE_BY_ID[id].section === groupKey);
+    const record = tileLayoutMap(layout)[tileId];
+    if (!record) return;
+    const sectionIds = layout.filter((item) => item.section === record.section).map((item) => item.id);
     this._orderLive.textContent = t(lang, "editor.order_position", {
       label: displayRoleLabel(lang, tileId, 1),
-      position: groupIds.indexOf(tileId) + 1,
-      total: groupIds.length,
+      section: t(lang, `section.${record.section}`),
+      position: sectionIds.indexOf(tileId) + 1,
+      total: sectionIds.length,
     });
   }
 
-  _commitTileOrder(nextOrder, options = {}) {
-    if (!this._config || !Array.isArray(nextOrder) || JSON.stringify(nextOrder) === JSON.stringify(this._config.tile_order)) return;
+  _commitTileLayout(nextLayout, options = {}) {
+    if (!this._config || !Array.isArray(nextLayout) || JSON.stringify(nextLayout) === JSON.stringify(this._config.tile_layout)) return;
     const next = this._cloneCurrentConfig();
-    next.tile_order = [...nextOrder];
+    next.tile_layout = nextLayout.map((record) => Object.assign({}, record));
+    next.tile_order = next.tile_layout.map((record) => record.id);
+    const visible = Object.fromEntries(next.tile_layout.map((record) => [record.id, record.visible !== false]));
+    next.tiles = Object.fromEntries(TILE_IDS.map((id) => [id, visible[id]]));
     this._config = next;
     this._syncOrderRows();
     if (options.focusTile) {
@@ -4544,21 +4796,22 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
         if (target && typeof target.focus === "function") target.focus({ preventScroll: true });
       }
     }
-    if (options.announce) this._announceOrder(options.focusTile, next.tile_order);
+    if (options.announce) this._announceLayout(options.focusTile, next.tile_layout);
     this._emitConfig(next);
   }
 
   _moveTile(tileId, direction) {
     if (!this._config) return;
-    const nextOrder = moveTileInOrder(this._config.tile_order, tileId, direction);
-    if (!nextOrder) return;
-    this._commitTileOrder(nextOrder, { focusTile: tileId, preferredAction: direction, announce: true });
+    const nextLayout = moveTileInLayout(this._config.tile_layout, tileId, direction);
+    if (!nextLayout) return;
+    this._commitTileLayout(nextLayout, { focusTile: tileId, preferredAction: direction, announce: true });
   }
 
-  _resetTileOrder() {
-    if (!this._config || JSON.stringify(this._config.tile_order) === JSON.stringify(DEFAULT_TILE_ORDER)) return;
+  _resetTileLayout() {
+    if (!this._config || this._layoutStructure(this._config.tile_layout) === this._layoutStructure(DEFAULT_TILE_LAYOUT)) return;
     const next = this._cloneCurrentConfig();
-    next.tile_order = [...DEFAULT_TILE_ORDER];
+    next.tile_layout = DEFAULT_TILE_LAYOUT.map((record) => Object.assign({}, record, { visible: next.tiles[record.id] !== false }));
+    next.tile_order = next.tile_layout.map((record) => record.id);
     this._config = next;
     this._syncOrderRows();
     if (this._orderLive) this._orderLive.textContent = t(this._language || "en", "editor.order_reset_done");
@@ -4572,6 +4825,7 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
       sections: Object.assign({}, next.sections),
       tiles: Object.assign({}, next.tiles),
       tile_order: [...next.tile_order],
+      tile_layout: next.tile_layout.map((record) => Object.assign({}, record)),
     });
     const event = new CustomEvent("config-changed", {
       detail: { config },
@@ -4646,7 +4900,11 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     }
     for (const tile of TILE_IDS) {
       const checkbox = this._tileChecks[tile];
-      if (checkbox) next.tiles[tile] = Boolean(checkbox.checked);
+      if (!checkbox) continue;
+      const visible = Boolean(checkbox.checked);
+      next.tiles[tile] = visible;
+      const record = next.tile_layout.find((item) => item.id === tile);
+      if (record) record.visible = visible;
     }
     this._config = next;
     this._syncOrderRows();
@@ -4672,10 +4930,15 @@ const INTERNALS = {
   TILE_IDS,
   TILE_BY_ID,
   LAYOUT_GROUPS,
+  TILE_SECTIONS,
   DEFAULT_TILE_ORDER,
+  DEFAULT_TILE_LAYOUT,
   VISIBILITY_GROUPS,
   tileSpan,
   normalizeTileOrder,
+  normalizeTileLayout,
+  moveTileInLayout,
+  moveTileForDrop,
   layoutRows,
   moveTileInOrder,
   swapTilesForDrop,
@@ -4709,6 +4972,7 @@ const INTERNALS = {
   normalizeLanguage,
   stateStatus,
   isEntityAvailable,
+  readingReason,
 };
 
 if (typeof globalThis !== "undefined") {

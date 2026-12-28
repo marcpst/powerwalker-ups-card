@@ -4,7 +4,7 @@
 
 The card automatically discovers devices created by its companion [PowerWalker UPS integration](https://github.com/marcpst/powerwalker-ups-integration), supports several UPS devices, and lets you assign alternative entities manually. It is presentation-only and uses standard Home Assistant theme variables; no custom theme is required.
 
-[Polski README](README.pl.md) · [Changelog](CHANGELOG.md) · [Release notes 2.3.0](docs/RELEASE_NOTES_2.3.0.md) · [Companion integration](https://github.com/marcpst/powerwalker-ups-integration)
+[Polski README](README.pl.md) · [Changelog](CHANGELOG.md) · [Release notes 2.4.0](docs/RELEASE_NOTES_2.4.0.md) · [Companion integration](https://github.com/marcpst/powerwalker-ups-integration)
 
 ## Features
 
@@ -15,13 +15,14 @@ The card automatically discovers devices created by its companion [PowerWalker U
 - Separate input/output voltage, active power, apparent power and other electrical readings.
 - Temperature tile with the current value and an SVG history line based on Home Assistant Recorder.
 - Real active warnings only; when none are active there is no “everything is OK” banner.
-- Collapsed-by-default monospace terminal-style Diagnostics containing all device and configuration fields.
+- Collapsed-by-default fixed dark **terminal Diagnostics**: near-black `#101510` surface, muted normal-case labels, bright green `#8DFF9A` monospace values and one discreet container frame in both light and dark Home Assistant themes.
 - Responsive layout for narrow cards and desktop dashboards, Polish and English UI, keyboard-accessible controls and reduced-motion support.
 - Layered native-token surfaces: deep semantic runtime and battery-test bases under three subtle radial light layers, with ordinary data tiles kept borderless inside the theme’s card frame.
 - Single-column visual editor that relies on **Home Assistant’s native card preview** outside the editor. It ships no embedded card preview, iframe, nested card or preview navigation state.
 - Independent show/hide control for every real tile, plus the existing whole-section switches. Settings are presentation-only and legacy configurations keep every tile visible by default.
-- Tile reordering inside each layout group with drag handles, accessible up/down buttons and a global default-order reset. Hidden tiles stay in the order list; layouts with full-width runtime and temperature tiles never produce holes or stretched halves.
+- **Free tile placement across all three tile sections** through native drag and drop or accessible up/down buttons, with insertion-line and section drop-zone feedback, a per-tile placement/visibility model and a default-layout reset. Full-width runtime and temperature rows and hidden tiles move too; existing 2.3.0 configurations migrate without losing order, visibility or mappings.
 - Complete manual entity mapping behind an optional Advanced disclosure, grouped by purpose and harmless when left empty.
+- Explicit no-data handling: real zero stays `0` with its unit, while missing, unknown, unavailable and malformed values never become zero and expose a localized reason in the tile label and `data-reading-state`.
 
 ## Installation
 
@@ -125,46 +126,45 @@ tiles:
 
 A tile needs both its whole section and its own switch to be visible. Sections whose tiles are all hidden collapse without leaving an empty gap. Hiding is strictly a presentation filter: it does not change integration polling, entity availability, active safety alerts or Recorder history. Temperature history continues to be managed by the component even when that tile is not currently shown.
 
-### Tile order and backward compatibility
+### Tile layout and backward compatibility
 
-Tile order is stored in the optional flat `tile_order` array in the card’s Lovelace configuration. It is presentation-only and independent of `entities`, `tiles` and `sections`. Existing configurations without `tile_order` keep the original 2.1/2.2 order; unknown top-level options are preserved.
+Placement and per-tile visibility are stored in the optional `tile_layout` list in the card’s Lovelace configuration. Every real tile has exactly one record with its stable `id`, assigned `section`, zero-based `position` within that section and `visible` flag. This is presentation-only data: section visibility, `entities`, `name`, `device_id`, unknown options, Recorder history, automatic discovery and the companion integration are independent of it.
 
 ```yaml
 type: custom:powerwalker-ups-card
-# Other settings are unchanged. Only the real top-level tile IDs below are used.
-tiles:
-  battery_runtime: true
-  battery_level: false   # hidden, but its place in tile_order is retained
-tile_order:
-  # Main status
-  - battery_runtime
-  - output_load_r
-  - battery_level
-  # Electrical section
-  - temperature
-  - output_voltage_r
-  - input_voltage_r
-  - output_real_power_r
-  - output_apparent_power_r
-  - bypass_frequency
-  - input_frequency
-  - bypass_voltage
-  - output_current_r
-  # Battery details
-  - battery_test_result
-  - battery_voltage_positive
-  - battery_voltage_negative
+# Other settings are unchanged. Diagnostics is not a tile and stays the final disclosure.
+tile_layout:
+  - {id: battery_runtime, section: main, position: 0, visible: true}
+  - {id: output_load_r, section: main, position: 1, visible: true}
+  - {id: battery_level, section: main, position: 2, visible: false}
+  - {id: temperature, section: electrical, position: 0, visible: true}
+  - {id: output_voltage_r, section: electrical, position: 1, visible: true}
+  - {id: input_voltage_r, section: electrical, position: 2, visible: true}
+  - {id: output_real_power_r, section: electrical, position: 3, visible: true}
+  - {id: output_apparent_power_r, section: electrical, position: 4, visible: true}
+  - {id: bypass_frequency, section: electrical, position: 5, visible: true}
+  - {id: input_frequency, section: electrical, position: 6, visible: true}
+  - {id: bypass_voltage, section: electrical, position: 7, visible: true}
+  - {id: output_current_r, section: electrical, position: 8, visible: true}
+  - {id: battery_test_result, section: battery, position: 0, visible: true}
+  - {id: battery_voltage_positive, section: battery, position: 1, visible: true}
+  - {id: battery_voltage_negative, section: battery, position: 2, visible: true}
 ```
 
-The three reorderable layout groups are fixed by the physical grid: main status (`output_load_r`, `battery_level`, `battery_runtime`), electrical readings (the eight half-width electrical tiles plus `temperature`) and battery details (`battery_test_result`, `battery_voltage_positive`, `battery_voltage_negative`). Sections themselves stay in their established order and Diagnostics remains the final disclosure; it is not a tile and cannot be inserted into `tile_order`.
+The three tile-bearing sections are main status (`main`), electrical parameters (`electrical`) and battery details (`battery`). Their order is fixed, and Diagnostics remains the final disclosure.
 
-- Ordering is scoped to a layout group. A tile cannot be moved into another section, and dragging across groups is rejected.
-- Runtime and temperature are full-width rows. Half-width tiles are paired in rows without holes. If hand-written YAML interleaves an odd half-width tile with a full-width tile, normalization moves that lone half next to the following half after the full-width row instead of stretching it.
-- Invalid or absent arrays fall back to defaults. Unknown, duplicate or misplaced IDs are ignored; omitted tiles from a supplied order are appended in their default relative order so the normalized result always contains every real tile exactly once.
-- A hidden tile retains its stored position in the editor and reappears there when shown again. While hidden, it occupies no blank hole on the dashboard. Clicking a visibility checkbox never changes `tile_order`.
-- Reordering never changes entity mapping, sections, title, device selection, visibility or unknown configuration keys. “Restore default order” changes only `tile_order`.
+- **Any tile can move to any tile section.** Moving between `main`, `electrical` and `battery` changes the tile’s section and position; moving within one section changes only its order. Self drops and invalid targets are no-ops. Visibility never changes as a side effect of a move.
+- **Drag and drop:** drop onto a row to insert before or after it according to the pointer’s position relative to the row’s midpoint, or onto a section’s end drop-zone to append. A visible insertion line, destination row/section highlight and subdued source show the exact result before release. Cancelled or invalid drags are cleaned up without a stuck state.
+- **Keyboard:** **Move up** / **Move down** move one reading-order step, including across a section boundary. Only the globally first up and last down controls are disabled. Focus returns to the moved row’s control, and a polite live region announces the readable tile name with its assigned section and position (for example “Temperatura UPS: Parametry elektryczne, pozycja 1 z 9”).
+- **Full-width rows:** runtime and temperature always span the complete grid wherever they are placed. They keep their configured order and never stretch halves. A lone half-width tile simply occupies one column of its row; the CSS Grid gap is not filled by reordering or widening it.
+- **Hidden tiles:** a hidden tile keeps its assigned section, position and visibility in the editor and in saved configuration. It leaves no dashboard hole, and it can be dragged, reordered or restored. Whether a tile is effectively visible depends on its own flag, its record flag and the section switch for its assigned section.
+- **Restore default layout:** restores only default sections and positions. Visibility, manual mappings, title, device selection, section switches and unknown configuration options are preserved.
 
-The default order, also used by the reset button, is: load, battery level, runtime; input voltage, output voltage, active power, apparent power, input frequency, bypass frequency, output current, bypass voltage, temperature; battery test result, positive battery voltage, negative battery voltage.
+The legacy `tiles` map and flat `tile_order` array remain accepted and are kept as synchronized compatibility mirrors when the editor saves `tile_layout`. A configuration from 2.3.0 without `tile_layout` is migrated automatically: tiles keep their previous section and relative order, hidden flags and manual mappings are preserved, and missing tiles are appended in default order. `tile_order` alone still describes a flat reading-order list; it is not required to be a rigid group layout.
+
+Normalization accepts valid known IDs and sections, keeps the first duplicate, sorts by non-negative integer position (stable on ties), ignores malformed records and appends omitted real tiles in default relative order to their default section. Placement always contains all 15 real tiles exactly once. For visibility, an explicit boolean in the legacy `tiles` map takes precedence over `record.visible`; absent flags default to visible. Thus a configuration with no layout, order or visibility settings renders the established 2.1/2.2 defaults.
+
+The default layout, also used by reset, is: **main** — load, battery level, runtime; **electrical** — input voltage, output voltage, active power, apparent power, input frequency, bypass frequency, output current, bypass voltage, temperature; **battery** — battery test result, positive battery voltage, negative battery voltage.
 
 ## Visual configuration editor
 
@@ -172,10 +172,10 @@ The editor is a compact single-column form using standard Home Assistant tokens.
 
 - **Basics:** card title and UPS device selector. Automatic mode follows the first detected UPS; an explicitly selected device is preserved and a missing selection is reported instead of silently switching.
 - **Tile visibility:** grouped as main status (load, battery level, runtime), electrical parameters (input/output voltage, active/apparent power, input/bypass frequency, output current, bypass voltage), battery details (temperature, battery test result, battery positive/negative voltage) and the whole Diagnostics switch. Every one of the 15 tiles has its own checkbox with a readable name and technical key. The four existing whole-section switches remain available. Hiding a tile changes only presentation.
-- **Tile order:** three ordered groups mirror the real physical grids: Main layout, Electrical section and Battery section. Each row shows a drag handle, readable parameter name, technical role, an optional discreet **Hidden** badge and real **Move up** / **Move down** buttons. Dragging (native HTML5 drag and drop) swaps equal-sized tiles in place within the same group; when either tile is a full-width row, their complete rows exchange positions. Cross-group and self drops do nothing and leave no stuck drag state. The arrow buttons move one reading-order step, never cross a group boundary and are disabled at that boundary. Full-width runtime and temperature rows move as whole rows, so reordering cannot create gaps or stretched tiles. Focus returns to the corresponding control after a move and a polite live region announces the new position. **Restore default order** resets only `tile_order`; it does not alter visibility, manual mapping, sections or the title. Hidden tiles are still listed in their positions with their badge, so they can be moved or restored without disappearing from the editor.
+- **Tile layout:** three ordered lists display the tiles currently assigned to Main status, Electrical parameters and Battery details, in their configured positions. Each row shows a native drag handle, readable parameter name, technical role, assigned section and position, a discreet **Hidden** badge when applicable, and real **Move up** / **Move down** buttons. Native HTML5 dragging a row over another row inserts it before or after that row, across sections if needed; dragging over an empty area activates a clearly labelled end-of-section drop-zone that appends the tile. The source is subdued, the destination row or section is highlighted and a 3px insertion line marks the exact edge. Self and invalid drops do nothing and all drag decoration is cleared on leave, drop or drag end. Arrows reorder within a section or cross to the previous/next one, with only global boundaries disabled. Focus and the polite live-region announcement follow the moved tile. **Restore default layout** resets only sections and positions; it preserves visibility and every mapping. Hidden tiles stay listed in their assigned section with their badge so they remain movable and restorable.
 - **Advanced → Manual entity mapping:** collapsed by default under Advanced. It explains in Polish and English when a manual override is useful, that a manual selection overrides automatic assignment for that parameter only, that an empty field keeps automatic detection and that filling every field is not required. The four optional groups are Status and identification, Electrical parameters, Battery details and Diagnostics. All 68 roles are present with a readable name, canonical technical entity ID and optional entity selector. Editing one value affects only that role, clearing it restores automatic discovery, and mapping edits never reset tile visibility or order.
 
-The 2.2 embedded interactive preview and its selected/hover-navigation presentation were removed in 2.3.0. Previewing is now solely Home Assistant’s responsibility; the card exposes the standard `getConfigElement()` editor contract and never makes extra history or service calls from the editor.
+The 2.2 embedded interactive preview remains removed. Previewing is solely Home Assistant’s responsibility; the card exposes the standard `getConfigElement()` editor contract and never makes extra history or service calls from the editor.
 
 ## Reading the tiles
 
@@ -191,7 +191,9 @@ The battery tile contains a fixed meter built from **exactly 100 plain HTML/CSS 
 
 ### Runtime, temperature and other measurements
 
-Runtime uses an `HH:MM:SS` clock with units beneath the hour, minute and second groups. Input and output voltage, active and apparent power, current, frequencies and battery details are separate tiles. Unavailable measurements display an unavailable marker, never a misleading zero. The temperature tile shows the current numeric value plus a line chart behind the lower part of the tile; its colour follows the battery-test result using semantic theme colours.
+Runtime uses an `HH:MM:SS` clock with units beneath the hour, minute and second groups. Input and output voltage, active and apparent power, current, frequencies and battery details are separate tiles. The temperature tile shows the current numeric value plus a line chart behind the lower part of the tile; its colour follows the battery-test result using semantic theme colours.
+
+A real numeric zero is a valid reading: it displays `0` or the role’s decimal formatting with its unit, and a real 0% battery lights zero squares at full opacity. Negative temperatures and currents stay signed when the numeric value is valid; a minus sign is never mistaken for missing data. Missing entities, `unknown`, `unavailable`, `null`/absent state, empty text and malformed or non-finite numbers instead show an explicit dash with no unit and no chart point. They never turn into zero or fall back to another entity. Each tile exposes the precise state as `data-reading-state` (`ok`, `missing`, `unknown`, `unavailable` or `invalid`) and its accessible label includes the localized reason. A missing entity is disabled for `hass-more-info`; an existing but unavailable entity remains inspectable. This applies to every numeric tile and numeric diagnostic reading, including positive and negative battery voltages, which are read from their own integration sensors. A manual mapping is authoritative for its role: if it points to an absent or malformed entity, the tile reports that condition rather than silently using the automatic sensor.
 
 ### Warnings
 
@@ -234,11 +236,16 @@ Decorative colour is semantic and layered:
 - Surface hierarchy: ordinary data tiles are borderless tinted theme surfaces. Runtime and positive/negative test surfaces are borderless light washes. The theme’s outer `ha-card` supplies the single 1px outer card frame. Status pills have no border. Diagnostics keeps a functional 1px boundary on its collapsible summary and terminal screen because those boundaries delimit an interactive disclosure and reading surface. There are no arbitrary transparent borders used as geometry placeholders.
 - No private theme selectors, screenshot-sampled colours, `--hx-*`/`--halcyon-*` variables, imported theme CSS or bespoke diagonal sheen are used. Themes including Halcyon can style the surrounding dashboard, but the card does not read Halcyon-specific flags and does not require Halcyon, WANAS or any other card.
 
-Theme changes are applied by normal CSS inheritance without rebuilding the card or reloading the page. Where a theme’s secondary text is too dim on the tinted Diagnostics screen, terminal labels use an adaptive mix of the theme primary text and surface to keep measured contrast readable. Text and icons over runtime and test surfaces are measured against the strongest translucent layer, not only the base color. `prefers-contrast: more` and `prefers-reduced-transparency: reduce` replace runtime and test washes with the plain theme surface and remove their gradient images. `forced-colors: active` does the same and gives battery squares explicit system-color fills and outlines; editor boundaries also map to system colors. `prefers-reduced-motion: reduce` removes nonessential transitions and animation, including battery color easing and tile transforms; the editor has no custom smooth-scroll or preview pulse. Interactive controls keep native button semantics, visible focus, keyboard access and accessible labels.
+Theme changes are applied by normal CSS inheritance without rebuilding the card or reloading the page. Diagnostics deliberately uses its own fixed dark terminal palette in every theme; its near-black surface and high-contrast green values are local card variables, not a dependency on Halcyon or a read of theme-specific flags. Text and icons over runtime and test surfaces are measured against the strongest translucent layer, not only the base color. `prefers-contrast: more` and `prefers-reduced-transparency: reduce` replace runtime and test washes with the plain theme surface and remove their gradient images. `forced-colors: active` does the same and gives battery squares explicit system-color fills and outlines; editor boundaries also map to system colors. `prefers-reduced-motion: reduce` removes nonessential transitions and animation, including battery color easing and tile transforms; the editor has no custom smooth-scroll or preview pulse. Interactive controls keep native button semantics, visible focus, keyboard access and accessible labels.
 
 ## Diagnostics terminal
 
-Diagnostics is one native collapsible `<details>` element, closed by default and labelled **Diagnostyka** / **Diagnostics**. Its summary has a compact monospace prompt `>_`, title, functional chevron and rounded terminal-style border. Expanded content is a readable light/dark surface derived from the active theme, not a hard-coded black terminal theme.
+Diagnostics is one native collapsible `<details>` element, closed by default and labelled **Diagnostyka** / **Diagnostics**. It is intentionally a readable modern terminal in both dark and light Home Assistant themes, not a copy of the surrounding tile styling. The summary and reading surface share one discreet frame: a `1px` border around the summary with matching side and bottom borders on the expanded body, no stacked decorative outlines, gradients, neon glow or animation. The outer theme `ha-card` remains the card’s single frame.
+
+- **Surface:** near-black terminal background `#101510`, with slightly lighter local hover/active rows and a dark chevron well. The palette is fixed through local `--pw-terminal-*` variables; it reads no private or Halcyon variables and remains legible when a light Home Assistant theme is active.
+- **Labels:** normal spelling and case, never forced uppercase or wide letter spacing. They use muted gray-green monospace text, small size and weight 400 so they are secondary to readings. Group headings use a slightly brighter local gray-green.
+- **Values:** bright terminal green `#8DFF9A`, monospace, larger (`--ha-font-size-s`) and weight 600. Long technical values such as serial numbers wrap inside their cell. Failed/invalid readings use a softer salmon warning tone with regular weight; missing, unknown and unavailable values stay muted. All are explicit localized text, never convincing-looking measurements.
+- **Layout and interaction:** each row pairs a readable key with its value. On narrow cards the key sits above the value; above the narrow threshold they align in two columns without horizontal overflow. The native summary toggles with pointer and keyboard and retains a visible focus indicator. Hover and pressed states change only subtle local row surfaces. Under `forced-colors: active`, local colors map to `Canvas`, `CanvasText` and `Highlight`/`HighlightText`; reduced motion already disables transitions.
 
 All **20 fields** are preserved in three groups:
 
@@ -246,26 +253,24 @@ All **20 fields** are preserved in three groups:
 2. **Nominal parameters and configuration:** rated apparent power, rated active power, nominal output voltage, nominal output frequency, input/output/bypass phases, battery cells, load segment count, load-segmentation support.
 3. **Raw data and technical information:** input source, ABM status, fan status, charger status.
 
-Each row shows an uppercase muted key and a readable value. Unavailable, missing and unknown values have explicit localized text instead of looking like a measurement. The terminal has no tile grid, rounded statistic cards or decorative parameter icons. On narrow cards keys stack above values; above the narrow threshold they use two columns; long values wrap without horizontal overflow.
-
-The 17 entity-backed parameters remain native `<button>` controls. Clicking one sends `hass-more-info` for its existing entity, including when the entity is currently unavailable. A missing entity is disabled. The three static values (commercial model, fan, charger) are non-interactive rows; they do not emit events. Expand/collapse works with pointer and keyboard through the native summary. No diagnostic row calls a service or writes to Modbus.
+The 17 entity-backed parameters remain native `<button>` controls. Clicking one sends `hass-more-info` for its existing entity, including when the entity is currently unavailable. A missing entity is disabled. The three static values (commercial model, fan, charger) are non-interactive rows; they do not emit events. No diagnostic row calls a service or writes to Modbus.
 
 ## Development and tests
 
-Requires Node.js 22 or newer for the dependency-free Node harness. The optional browser suite requires Firefox ESR or newer. Browser tests use headless Firefox over loopback and emit DOM/computed-style metrics only; they never generate screenshots and never connect to a UPS or production Home Assistant.
+Requires Node.js 22 or newer for the dependency-free Node harness. The Firefox suite is part of the repository and runs in CI with a pinned Mozilla Firefox ESR. Browser tests use headless browsers over loopback and inspect DOM/computed styles and real events only; they never generate screenshots and never connect to a UPS or production Home Assistant.
 
 ```bash
 npm run syntax       # syntax check runtime and Node harness
 npm run validate     # Marketplace package, version, docs, editor contract, read-only boundary
-npm test             # Node DOM/lifecycle/discovery/history/diagnostics/editor checks
+npm test             # Node DOM/lifecycle/discovery/history/diagnostics/editor/data checks
 POWERWALKER_FIREFOX=/path/to/firefox python3 -m unittest tests.test_powerwalker_ups_card_browser
 ```
 
 CI runs syntax, package validation, Node tests and the real Firefox computed-style suite. The Firefox job downloads Mozilla Firefox ESR because recent Ubuntu runners no longer provide the `firefox-esr` apt package. CI checks repository packaging and behavior; it does not publish a release.
 
-The Node suite currently passes **5340 checks**. It covers the ordering helpers (normalization, deduplication, missing IDs, half/full-row packing, every move and swap invariant, drag rejection), all 15 independent tile switches and legacy settings, persistence and defensive config copies, grouped manual mapping (all 68 roles), the absence of custom preview runtime/CSS and the exact 100-segment battery DOM. Battery checks include every boundary value, fractional rounding, negative and over-100 clamping, unknown/unavailable neutrality, stable node identity and exact changed-class write counts. Static CSS checks cover native semantic gradients, border/shadow hierarchy, and the contrast/transparency/forced-colors/reduced-motion media contracts. The no-dependency harness uses a fake DOM; it is not a substitute for real browser layout.
+The Node suite currently passes **7057 checks**. It covers the canonical placement model (default records, defensive copies, validation, duplicate/unknown/malformed handling, every ordered pair of sections before/after/append, hidden and full-width moves, row-aware arrows, reset and visibility synchronization), automatic migration from 2.3.0 and earlier configurations, all 68 manual mapping roles, and actual fake-DOM relocation for every section pair. Data checks cover every real tile from the captured integration fixture, real zero and signed values, missing/unavailable/unknown/null/malformed inputs, registry discovery with renamed entity IDs, automatic versus manual precedence and the absence of fabricated defaults. Battery checks include every boundary value, rounding, clamping, unknown/unavailable neutrality, stable nodes and exact changed-class writes. Static checks cover the terminal palette, forced-colors, contrast/reduced-transparency and reduced-motion media contracts. The no-dependency harness uses a fake DOM; it is not a substitute for real browser layout.
 
-The real browser suite currently passes **22 tests** in headless Firefox. It drives the editor through real DOM controls: clicks each of the 15 visibility checkboxes and four section switches independently and restores them, uses actual up/down/reset button clicks, dispatches real `DragEvent`/`DataTransfer` drag sequences and asserts cancellation, drop effect, styling, event counts and cleanup, checks live-region announcements and focus restoration, edits/clears a manual override while 68 inputs are visible, switches native/custom themes live without losing state, and covers five editor widths from 320 to 1100 px plus narrow cards from 240 px. It verifies no nested preview/card exists, no preview methods remain, and the editor causes no WebSocket, service call, network request, `hass-more-info` or `config-changed` beyond a user control’s expected config emission. It also measures computed contrast over composited translucent gradient layers, actual border widths/shadows and changed styles across 14 light/dark/custom theme profiles (one initial plus 13 live switches), and checks real 100-square layout, computed colors, square aspect ratio, exact counts for 0/1/50/75/99/100 and fractional/clamped readings, neutral unknown/unavailable states and zero segment mutations for repeat temperature updates. Recorder sparse/invalid/history lifecycle responses, reduced motion, live state updates, reordered runtime rendering, wide-tile responsiveness and all Diagnostics rows/interactions are covered too. CI repeats the suite in Mozilla Firefox ESR. This is a controlled Home Assistant frontend mock with headless programmatic DOM interactions, not the production frontend, a physical pointer session or UPS hardware; forced-colors is a CSS contract here because the macOS test host does not activate Windows forced-colors mode. No screenshots are generated or inspected.
+The real browser suite currently passes **26 tests** in headless Firefox. It drives the editor through real DOM controls: each of the 15 visibility checkboxes and four section switches, actual arrow/reset clicks including cross-section transfer of hidden and full-width rows, and native `DragEvent`/`DataTransfer` sequences for every ordered pair of sections. Those checks assert cancellation, drop effect, subdued source, row insertion line and edge, section/drop-zone highlight, cleanup, focus, `aria-live` announcements, persistence after reopening the editor and in the real card. The suite switches native/custom themes live and measures computed styles, actual borders, terminal colors and contrast over 14 light/dark/custom profiles. It also exercises responsive editor widths and card widths from 240 px, browser-DOM values and computed colors for real, zero, negative, missing, unknown, unavailable, malformed and manually mapped battery readings, Recorder restrictions and lifecycle, and a long serial without clipping or overflow. CI repeats the suite in Firefox ESR. The same 26 tests were also executed locally in real headless Chromium 141.0.7390.37 (Playwright build v1194): all passed. Chromium does not expose programmatic `effectAllowed`/`dropEffect` changes on a synthetic `DataTransfer`, so those two value checks remain strict where the API is writable (Firefox) and Chromium still asserts drag start, cancellation, insertion geometry, drop result and cleanup. A separate trusted Chromium mouse drag verified the real native sequence (`dragstart`, `dragenter`, `dragover`, `drop`), a visible `drop-after` marker, moving the hidden battery tile from main into electrical at position 2 and the live announcement. This is a controlled Home Assistant frontend mock with headless programmatic interactions, not the production frontend, physical pointer hardware or UPS hardware; forced-colors is verified as a CSS contract because the macOS host cannot activate Windows forced-colors mode. No screenshots are generated or inspected.
 
 ## Updates, removal and limitations
 

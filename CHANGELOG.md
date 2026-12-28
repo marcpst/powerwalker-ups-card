@@ -2,6 +2,29 @@
 
 Wszystkie istotne zmiany w projekcie są dokumentowane w tym pliku. Format oparty na Keep a Changelog; wersjonowanie semver.
 
+## [2.4.0] — 2026-12-28
+
+Wydanie swobodnego układu kafelków, diagnostyki braku wartości i czytelnego terminala w Diagnostyce. Wstecznie kompatybilne wobec konfiguracji 2.3.0 i starszych; zmienia wyłącznie kartę i jej repozytorium. Nie aktualizuje produkcyjnego Home Assistant, integracji PowerWalker UPS, rejestrów Modbus, UPS, dashboardów ani automatyzacji.
+
+### Dodano
+
+- **Kanoniczny model rozmieszczenia:** opcjonalna lista `tile_layout` z jednym rekordem `{id, section, position, visible}` dla każdego z 15 rzeczywistych kafelków. Sekcje `main`, `electrical` i `battery` są dowolnymi celami przenoszenia, a nie sztywnymi właścicielami kafelków. Każdy kafelek można przenieść do każdej pary sekcji oraz zmienić kolejność w obrębie sekcji. `tile_order` i `tiles` pozostają akceptowanymi, synchronizowanymi kopiami zgodności; identyfikatory ról i mapowania encji się nie zmieniają.
+- **Swobodny drag and drop i dostępna klawiatura:** natywne przeciąganie wiersza wstawia kafelek przed lub za celem wskazanym przez położenie wskaźnika, również w innej sekcji. Każda sekcja ma strefę końcową dopisującą kafelek. Przygaszone źródło, wyróżnienie docelowego wiersza/sekcji oraz linia wstawienia 3px pokazują wynik przed upuszczeniem; opuszczenie, upuszczenie i zakończenie przeciągania czyszczą oznaczenia. Przyciski **Przenieś wyżej** / **Przenieś niżej** działają także przez granicę sekcji, z wyłączonymi tylko globalnymi krańcami. Fokus i komunikat `aria-live` podają nazwę, nową sekcję i pozycję. Można przenosić ukryte kafelki oraz pełnowymiarowe wiersze czasu podtrzymania i temperatury; te ostatnie zachowują `grid-column: 1 / -1`, nie rozciągają połówek i nie wymagają wypełniania przerw siatki.
+- **Migracja i reset:** konfiguracja 2.3.0 bez `tile_layout` jest mapowana z dotychczasowych sekcji i `tile_order`, z zachowaniem kolejności, ukrycia i wszystkich ustawień. Duplikaty, nieznane ID, złe sekcje i pozycje są bezpiecznie normalizowane; brakujące kafelki trafiają w domyślne miejsca. **Przywróć domyślny układ** resetuje wyłącznie sekcje i pozycje, zachowując widoczność, mapowania, tytuł, urządzenie i nieznane opcje.
+- **Diagnostyka braku wartości:** każdy kafelek ujawnia szczegółowy `data-reading-state`: `ok`, `missing`, `unknown`, `unavailable` lub `invalid`. Etykieta dostępności zawiera zlokalizowany powód, a stan `invalid` dotyczy również liczbowych odczytów diagnostycznych zamiast wyświetlania surowego tekstu jako poprawnej wartości. Prawdziwe zero pozostaje widoczne z jednostką, a podpisane wartości dodatnie/ujemne nie są mylone z brakiem. `unknown`, `unavailable`, `null`, brak encji i wartości nieliczbowe lub nieskończone nigdy nie stają się zerem; nie ma cichego przełączania na encję automatyczną przy nieprawidłowym mapowaniu ręcznym. Dodano testy pełnego przepływu: rejestracja i zmieniony `entity_id`, `hass.states`, mapowanie automatyczne i ręczne, formatowanie, jednostki oraz renderowanie.
+
+### Zmieniono
+
+- **Redesign Diagnostyki:** stały, ciemny terminal `#101510` z jedną dyskretną ramką nagłówka i treści, etykietami z normalną pisownią w stonowanym szaro-zielonym monospace oraz ważniejszymi wartościami `#8DFF9A` w monospace (większy rozmiar i waga 600). Długie wartości zawijają się w komórce, wąskie karty układają etykietę nad wartością, a błędy mają miękki łososiowy ton. Paleta używa wyłącznie lokalnych zmiennych karty i standardowych mechanizmów CSS; nie zależy od Halcyon ani prywatnych tokenów. `forced-colors` mapuje ją na kolory systemowe, a ograniczony ruch wyłącza przejścia. Funkcjonalność 20 pól, 17 przycisków `hass-more-info`, zwijania i odczytu tylko do odczytu pozostała bez zmian.
+- **Dokumentacja i pakiet:** README EN/PL opisują `tile_layout`, migrację 2.3.0, swobodne przenoszenie, dostępność, kroki danych i wygląd terminala. Dodano informacje o wydaniu 2.4.0, wpis changelogu, wersję w metadanych i walidatorze oraz nowe testy DOM i przeglądarkowe. Bez screenshotów i bez zmian produkcyjnych.
+
+### Testy
+
+- `npm run check`: składnia, walidacja pakietu i **7057 kontroli Node**.
+- Rzeczywisty Firefox: pełny zestaw **26 testów** DOM/computed styles, w tym wszystkie pary sekcji dla drag and drop, ukryte i pełnowymiarowe kafelki, migracja 2.3.0, trwałość po ponownym otwarciu, brakujące/nieznane/niedostępne/nieprawidłowe/zerowe i ręcznie mapowane odczyty baterii, terminal w 14 profilach motywów oraz długi numer seryjny na wąskiej karcie.
+- Rzeczywisty headless Chromium 141.0.7390.37 (Playwright build v1194): pełne **26 testów** zaliczone lokalnie; dodatkowo zaufane przeciągnięcie myszą potwierdziło natywną sekwencję zdarzeń, znacznik `drop-after` i przeniesienie ukrytego kafelka między sekcjami. Chromium nie pozwala ustawić `effectAllowed`/`dropEffect` na syntetycznym `DataTransfer`, więc te dwie wartości są ściśle sprawdzane w Firefoksie, a Chromium weryfikuje rzeczywisty wynik upuszczenia i znaczniki.
+- Ograniczenia weryfikacji opisano w informacjach o wydaniu i raporcie; testy przeglądarkowe są kontrolowanym mockiem frontendu i nie zastępują rzeczywistego Home Assistant ani sprzętu UPS.
+
 ## [2.3.0] — 2026-12-28
 
 Wydanie edytora z natywnym podglądem, kolejności kafelków, baterii ze 100 kwadratami i dopracowanych powierzchni. Wstecznie kompatybilne wobec konfiguracji 2.1/2.2; zmienia wyłącznie repozytorium karty, bez zmian produkcyjnego Home Assistant, integracji, Modbusa, UPS ani dashboardów.
