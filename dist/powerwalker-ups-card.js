@@ -7,7 +7,7 @@
 "use strict";
 
 const CARD_TYPE = "powerwalker-ups-card";
-const CARD_VERSION = "2.5.0";
+const CARD_VERSION = "3.0.0";
 const UNKNOWN_VALUE = "—";
 const OFFICIAL_MODEL = "PowerWalker VFI 1500 ICT IoT";
 const COMMERCIAL_MODEL_NAMES = Object.freeze({ "RT 1.5K": OFFICIAL_MODEL });
@@ -1980,19 +1980,21 @@ function computeViewModel(hass, config, lang) {
 const STYLES = `
 :host {
   display: block;
-  /* Standard Home Assistant theme tokens only; every token has a neutral fallback. */
-  --pw-font: var(--ha-font-family-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
-  --pw-font-heading: var(--ha-font-family-heading, var(--ha-font-family-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif));
-  --pw-font-display: var(--ha-font-family-heading, var(--ha-font-family-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif));
-  --pw-font-number: var(--ha-font-family-heading, var(--ha-font-family-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif));
-  --pw-font-label: var(--ha-font-family-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
-  --pw-font-code: var(--ha-font-family-code, ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace);
+  /* Two-tier theme layer: standard HA tokens plus real Halcyon tokens when active.
+     Every private token has an official or neutral CSS fallback; no status palette. */
+  --pw-font: var(--ha-font-family-body, var(--halcyon-font, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif));
+  --pw-font-heading: var(--ha-font-family-heading, var(--halcyon-font-display, var(--pw-font)));
+  --pw-font-display: var(--ha-font-family-heading, var(--halcyon-font-display, var(--pw-font)));
+  --pw-font-number: var(--halcyon-num-font, var(--ha-font-family-heading, var(--pw-font)));
+  --pw-font-label: var(--halcyon-label-font, var(--ha-font-family-body, var(--pw-font)));
+  --pw-font-code: var(--halcyon-font-mono, var(--ha-font-family-code, ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace));
   --pw-fw-body: var(--ha-font-weight-normal, 400);
   --pw-fw-medium: var(--ha-font-weight-medium, 500);
-  --pw-fw-semibold: 600;
+  --pw-fw-semibold: var(--ha-font-weight-semibold, 600);
   --pw-fw-bold: var(--ha-font-weight-bold, 700);
-  --pw-number-weight: var(--pw-fw-bold);
-  --pw-weight-shift: 0;
+  --pw-number-weight: var(--halcyon-number-weight, var(--halcyon-num-weight, var(--pw-fw-bold)));
+  --pw-weight-shift: var(--halcyon-weight-shift, 0);
+  --pw-title-weight: var(--ha-font-weight-heading, calc(650 + var(--pw-weight-shift)));
   --pw-lh-condensed: var(--ha-line-height-condensed, 1.2);
   --pw-lh-normal: var(--ha-line-height-normal, 1.5);
   --pw-fs-xs: var(--ha-font-size-xs, 10px);
@@ -2001,39 +2003,48 @@ const STYLES = `
   --pw-fs-l: var(--ha-font-size-l, 16px);
   --pw-fs-xl: var(--ha-font-size-xl, 20px);
   --pw-fs-4xl: var(--ha-font-size-4xl, 32px);
-  --pw-round: 1;
-  --pw-display-spacing: -0.02em;
-  --pw-num-spacing: -0.02em;
-  --pw-label-spacing: 0.05em;
-  --pw-surface: var(--ha-card-background, var(--card-background-color, #ffffff));
+  --pw-round: var(--halcyon-round, 1);
+  --pw-display-spacing: var(--halcyon-display-spacing, -0.02em);
+  --pw-num-spacing: var(--halcyon-num-spacing, -0.02em);
+  --pw-label-spacing: var(--halcyon-label-spacing, normal);
+  --pw-label-case: var(--halcyon-label-case, none);
+  --pw-surface: var(--ha-card-background, var(--card-background-color, Canvas));
   --pw-card-bg: var(--pw-surface);
-  --pw-card-border: var(--ha-card-border-color, var(--divider-color, rgba(0, 0, 0, 0.12)));
+  --pw-card-border: var(--ha-card-border-color, var(--divider-color, color-mix(in srgb, CanvasText 18%, Canvas)));
   --pw-card-border-width: var(--ha-card-border-width, 1px);
   --pw-shadow: var(--ha-card-box-shadow, none);
-  --pw-text: var(--primary-text-color, #212121);
-  --pw-text-strong: var(--pw-text);
-  --pw-text-2: var(--pw-text);
-  --pw-muted: var(--secondary-text-color, color-mix(in srgb, var(--pw-text) 70%, var(--pw-surface)));
-  --pw-surface-2: color-mix(in srgb, var(--pw-text) 6%, var(--pw-surface));
-  --pw-surface-3: color-mix(in srgb, var(--pw-text) 12%, var(--pw-surface));
-  --pw-line: var(--ha-card-border-color, var(--divider-color, rgba(0, 0, 0, 0.12)));
-  --pw-line-width: var(--ha-card-border-width, 1px);
+  --pw-text: var(--halcyon-text, var(--primary-text-color, CanvasText));
+  --pw-text-strong: var(--halcyon-strong, var(--pw-text));
+  --pw-muted: var(--halcyon-muted, var(--secondary-text-color, color-mix(in srgb, var(--pw-text) 72%, var(--pw-surface))));
+  --pw-surface-2: var(--halcyon-surface-2, var(--secondary-background-color, color-mix(in srgb, var(--pw-text) 6%, var(--pw-surface))));
+  --pw-surface-3: var(--halcyon-surface-3, color-mix(in srgb, var(--pw-text) 12%, var(--pw-surface)));
+  --pw-line: var(--halcyon-line, var(--ha-card-border-color, var(--divider-color, color-mix(in srgb, var(--pw-text) 18%, transparent))));
   --pw-card-radius: var(--ha-card-border-radius, 12px);
-  --pw-panel-radius: calc(var(--pw-card-radius) * 0.82);
-  --pw-tile-radius: var(--pw-panel-radius);
-  --pw-radius-sm: calc(var(--pw-card-radius) * 0.55);
-  --pw-pill: 999px;
-  --pw-circle: 50%;
-  --pw-pad: 1;
-  --pw-gap: 1;
-  --pw-accent: var(--primary-color, var(--accent-color, #009ac7));
-  --pw-on-accent: var(--text-primary-color, #ffffff);
-  --pw-ok: color-mix(in srgb, var(--success-color, #43a047) 72%, var(--primary-text-color, #212121));
-  --pw-warn: color-mix(in srgb, var(--warning-color, #ffa600) 70%, var(--primary-text-color, #212121));
-  --pw-danger: color-mix(in srgb, var(--error-color, #db4437) 72%, var(--primary-text-color, #212121));
-  --pw-info: color-mix(in srgb, var(--info-color, #039be5) 72%, var(--primary-text-color, #212121));
-  --pw-track: color-mix(in srgb, var(--pw-text) 16%, var(--pw-surface));
-  --pw-tile-shadow: none;
+  --pw-panel-radius: var(--ha-tile-border-radius, calc(var(--pw-card-radius) * 0.82));
+  --pw-tile-radius: var(--ha-tile-border-radius, calc(var(--pw-card-radius) * 0.82));
+  --pw-radius-sm: calc(var(--pw-tile-radius) * 0.55);
+  --pw-pill: var(--halcyon-pill, 999px);
+  --pw-circle: var(--halcyon-circle, 50%);
+  --pw-pad: var(--halcyon-pad, 1);
+  --pw-gap: var(--halcyon-gap, 1);
+  --pw-tile-shadow: var(--halcyon-tile-shadow, none);
+  --pw-well-shadow: var(--halcyon-well-shadow, var(--pw-tile-shadow));
+  --pw-on-shadow: var(--halcyon-on-shadow, var(--halcyon-tile-shadow, none));
+  --pw-accent: var(--halcyon-accent, var(--primary-color, var(--accent-color, var(--pw-text))));
+  --pw-accent-text: var(--halcyon-accent-text, var(--pw-accent));
+  --pw-focus: var(--pw-accent-text);
+  /* Native Halcyon sheen: defined by the active theme only while gradients are ON. */
+  --pw-sheen: var(--hx-g, none);
+  /* Highlighted surfaces mix the active accent into native theme surfaces. */
+  --pw-highlight-bg: color-mix(in srgb, var(--pw-accent) 22%, var(--pw-surface-2));
+  --pw-highlight-hover-bg: color-mix(in srgb, var(--pw-accent) 18%, var(--pw-surface-3));
+  --pw-highlight-active-bg: color-mix(in srgb, var(--pw-accent) 16%, var(--pw-surface-3));
+  --pw-highlight-ink: var(--pw-text-strong);
+  --pw-surface-accent: color-mix(in srgb, var(--pw-accent) 16%, var(--pw-surface-3));
+  /* Halcyon blur factors frosting only when greater than one (Glass). */
+  --pw-glass-depth: max(0, calc(var(--halcyon-blur, 1) - 1));
+  --pw-glass-blur: calc(var(--pw-glass-depth) * 18px);
+  --pw-glass-saturation: calc(1 + var(--pw-glass-depth) * 1.5);
   color: var(--pw-text);
   font-family: var(--pw-font);
   font-size: var(--pw-fs-m);
@@ -2057,6 +2068,8 @@ ha-card.pw-card {
   border: var(--pw-card-border-width) solid var(--pw-card-border);
   border-radius: var(--pw-card-radius);
   box-shadow: var(--pw-shadow);
+  -webkit-backdrop-filter: blur(var(--pw-glass-blur)) saturate(var(--pw-glass-saturation));
+  backdrop-filter: blur(var(--pw-glass-blur)) saturate(var(--pw-glass-saturation));
   font-family: var(--pw-font);
   font-size: var(--pw-fs-m);
   font-weight: var(--pw-fw-body);
@@ -2087,12 +2100,12 @@ ha-card.pw-card {
   margin: 0;
   min-width: 0;
   flex: 1 1 auto;
-  color: var(--primary-text-color, var(--pw-text));
+  color: var(--pw-text);
   font-family: var(--pw-font-heading);
   font-size: var(--pw-fs-xl);
-  font-weight: var(--pw-fw-medium);
+  font-weight: var(--pw-title-weight);
   line-height: var(--pw-lh-condensed);
-  letter-spacing: normal;
+  letter-spacing: var(--pw-display-spacing);
   overflow-wrap: anywhere;
 }
 .pw-top-row {
@@ -2121,27 +2134,29 @@ ha-card.pw-card {
   border: 0;
   border-radius: calc(var(--pw-pill) * var(--pw-round));
   background: var(--pw-surface-2);
-  box-shadow: none;
+  box-shadow: var(--pw-well-shadow, none);
   color: var(--pw-muted);
-  font-family: var(--pw-font);
+  font-family: var(--pw-font-label);
   font-size: clamp(var(--pw-fs-xs), 4.3cqw, calc(var(--pw-fs-m) * 0.9285714286));
-  font-weight: var(--pw-fw-body);
+  font-weight: calc(var(--pw-fw-medium) + var(--pw-weight-shift));
   line-height: var(--pw-lh-condensed);
+  letter-spacing: var(--pw-label-spacing);
+  text-transform: var(--pw-label-case);
   white-space: nowrap;
 }
 .pw-pill-dot {
   flex: none;
   width: clamp(4px, 1.4cqw, 6px);
   height: clamp(4px, 1.4cqw, 6px);
-  border-radius: 50%;
+  border-radius: var(--pw-circle);
   background: var(--pw-muted);
 }
 .pw-connection[data-tone="ok"] .pw-pill-dot,
-.pw-work-status[data-tone="ok"] .pw-pill-dot { background: var(--success-color, var(--state-active-color, var(--pw-ok))); }
-.pw-connection[data-tone="danger"] { color: color-mix(in srgb, var(--error-color, var(--pw-danger)) 55%, var(--pw-text)); }
+.pw-work-status[data-tone="ok"] .pw-pill-dot,
 .pw-connection[data-tone="danger"] .pw-pill-dot,
-.pw-work-status[data-tone="danger"] .pw-pill-dot { background: var(--error-color, var(--pw-danger)); }
-.pw-connection[data-tone="danger"] .pw-conn-text { font-weight: calc(var(--pw-fw-medium) + var(--pw-weight-shift)); }
+.pw-work-status[data-tone="danger"] .pw-pill-dot { background: var(--pw-accent-text); }
+.pw-connection[data-tone="danger"] { color: var(--pw-text-strong); }
+.pw-connection[data-tone="danger"] .pw-conn-text { font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift)); }
 .pw-conn-text,
 .pw-work-text { min-width: 0; color: inherit; overflow-wrap: normal; }
 
@@ -2199,17 +2214,14 @@ ha-card.pw-card {
   border-radius: var(--pw-tile-radius);
   background: var(--pw-surface-2);
   color: var(--pw-text);
-  box-shadow: none;
+  box-shadow: var(--pw-tile-shadow);
   text-align: left;
 }
-.pw-alert-item[data-severity="danger"] { order: 1; background: color-mix(in srgb, var(--pw-danger) 10%, var(--pw-surface-2)); }
-.pw-alert-item[data-severity="info"] { order: 3; background: color-mix(in srgb, var(--pw-info) 10%, var(--pw-surface-2)); }
-.pw-alert-item[data-severity="warn"] { order: 2; background: color-mix(in srgb, var(--pw-warn) 10%, var(--pw-surface-2)); }
-.pw-alert-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-top: 1px; color: var(--pw-muted); }
+.pw-alert-item[data-severity="danger"] { order: 1; }
+.pw-alert-item[data-severity="warn"] { order: 2; }
+.pw-alert-item[data-severity="info"] { order: 3; }
+.pw-alert-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-top: 1px; color: var(--pw-accent-text); }
 .pw-alert-icon .pw-icon { width: 19px; height: 19px; --mdc-icon-size: 19px; }
-.pw-alert-item[data-severity="danger"] .pw-alert-icon { color: var(--pw-danger); }
-.pw-alert-item[data-severity="info"] .pw-alert-icon { color: var(--pw-info); }
-.pw-alert-item[data-severity="warn"] .pw-alert-icon { color: var(--pw-warn); }
 .pw-alert-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
 .pw-alert-label {
   color: var(--pw-text);
@@ -2227,7 +2239,7 @@ ha-card.pw-card {
   overflow-wrap: anywhere;
 }
 
-/* Data tiles: borderless surface fills on the card supplied by the active theme. */
+/* Data tiles: native theme surfaces, shadows, radii and interaction states. */
 .pw-load-tile,
 .pw-battery-tile,
 .pw-runtime-tile,
@@ -2238,7 +2250,8 @@ ha-card.pw-card {
   margin: 0;
   border: 0;
   border-radius: var(--pw-tile-radius);
-  background: var(--pw-surface-2);
+  background-color: var(--pw-surface-2);
+  background-image: none;
   color: var(--pw-text);
   box-shadow: var(--pw-tile-shadow);
   text-align: left;
@@ -2249,11 +2262,14 @@ ha-card.pw-card {
 .pw-load-tile:hover:not(:disabled),
 .pw-battery-tile:hover:not(:disabled),
 .pw-runtime-tile:hover:not(:disabled),
-.pw-metric-tile:hover:not(:disabled) { background: var(--pw-surface-3); }
+.pw-metric-tile:hover:not(:disabled) { background-color: var(--pw-surface-3); }
 .pw-load-tile:active:not(:disabled),
 .pw-battery-tile:active:not(:disabled),
 .pw-runtime-tile:active:not(:disabled),
-.pw-metric-tile:active:not(:disabled) { transform: scale(0.98); }
+.pw-metric-tile:active:not(:disabled) {
+  transform: scale(0.98);
+  box-shadow: var(--pw-well-shadow);
+}
 .pw-load-tile:disabled,
 .pw-battery-tile:disabled,
 .pw-runtime-tile:disabled,
@@ -2264,9 +2280,9 @@ ha-card.pw-card {
 
 /* Load tile — WANAS Adaptive "Sprawność odzysku" pattern: label top-left, large value bottom-left, 24-tick gauge right */
 .pw-load-tile {
-  --pw-gauge-level: var(--success-color, var(--pw-ok));
+  --pw-gauge-level: var(--pw-accent-text);
   --pw-gauge-active: var(--pw-gauge-level);
-  --pw-gauge-idle: color-mix(in srgb, var(--pw-gauge-level) 58%, black);
+  --pw-gauge-idle: color-mix(in srgb, var(--pw-accent-text) 28%, var(--pw-surface-2));
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto auto;
@@ -2278,20 +2294,18 @@ ha-card.pw-card {
   padding: calc(11px * var(--pw-pad)) calc(13px * var(--pw-pad));
   overflow: hidden;
 }
-.pw-load-tile[data-gauge-band="green"] { --pw-gauge-level: var(--success-color, var(--pw-ok)); }
-.pw-load-tile[data-gauge-band="amber"] { --pw-gauge-level: var(--warning-color, var(--pw-warn)); }
-.pw-load-tile[data-gauge-band="red"] { --pw-gauge-level: var(--error-color, var(--pw-danger)); }
-.pw-load-tile[data-gauge-band="unavailable"],
 .pw-load-tile[data-state="unavailable"] { --pw-gauge-level: var(--pw-muted); }
 .pw-load-tile .pw-tile-head {
   grid-column: 1;
   grid-row: 1;
   align-self: start;
   color: var(--pw-muted);
-  font-family: var(--pw-font);
+  font-family: var(--pw-font-label);
   font-size: var(--pw-fs-m);
   font-weight: calc(500 + var(--pw-weight-shift));
   line-height: var(--pw-lh-condensed);
+  letter-spacing: var(--pw-label-spacing);
+  text-transform: var(--pw-label-case);
 }
 .pw-load-tile .pw-tile-name { overflow-wrap: normal; }
 .pw-load-reading {
@@ -2311,16 +2325,16 @@ ha-card.pw-card {
   color: inherit;
   font-family: var(--pw-font-display);
   font-size: clamp(calc(var(--pw-fs-xl) * 1.05), 20cqw, var(--pw-fs-4xl, 32px));
-  font-weight: calc(700 + var(--pw-weight-shift));
+  font-weight: calc(var(--pw-number-weight) + var(--pw-weight-shift));
   line-height: 1;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--pw-num-spacing);
 }
 .pw-load-unit {
   margin-left: 0;
   color: var(--pw-muted);
-  font-family: var(--pw-font);
+  font-family: var(--pw-font-label);
   font-size: clamp(var(--pw-fs-s), 10cqw, calc(var(--pw-fs-m) * 1.0714285714));
-  font-weight: calc(600 + var(--pw-weight-shift));
+  font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift));
   line-height: 1;
 }
 .pw-load-tile[data-state="unavailable"] .pw-load-value { color: var(--pw-muted); font-weight: var(--pw-fw-body); }
@@ -2357,12 +2371,12 @@ ha-card.pw-card {
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
-.pw-load-warning .pw-icon { color: var(--pw-danger); }
+.pw-load-warning .pw-icon { color: var(--pw-accent-text); }
 
-/* Battery tile: semantic header and reading above a responsive 20 × 5 grid of 100 HTML segments. */
+/* Battery tile: theme ink and accent above a responsive 20 × 5 grid of 100 HTML segments. */
 .pw-battery-tile {
-  --pw-battery-tint: var(--pw-ok);
-  --pw-segment-off: color-mix(in srgb, var(--pw-text) 13%, var(--pw-surface-2));
+  --pw-battery-tint: var(--pw-accent-text);
+  --pw-segment-off: color-mix(in srgb, var(--pw-accent-text) 20%, var(--pw-surface-2));
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2372,11 +2386,6 @@ ha-card.pw-card {
   padding: calc(11px * var(--pw-pad)) calc(13px * var(--pw-pad));
   overflow: hidden;
 }
-.pw-battery-tile[data-tone="ok"],
-.pw-battery-tile[data-tone="accent"] { --pw-battery-tint: var(--pw-ok); }
-.pw-battery-tile[data-tone="warn"] { --pw-battery-tint: var(--pw-warn); }
-.pw-battery-tile[data-tone="danger"] { --pw-battery-tint: var(--pw-danger); }
-.pw-battery-tile[data-tone="neutral"],
 .pw-battery-tile[data-state="unavailable"] { --pw-battery-tint: var(--pw-muted); }
 .pw-battery-meter { display: block; width: 100%; min-width: 0; margin-top: 4px; }
 .pw-battery-segments {
@@ -2398,7 +2407,7 @@ ha-card.pw-card {
 .pw-battery-tile[data-state="unavailable"] .pw-battery-segments { opacity: 0.48; }
 .pw-battery-tile > .pw-tile-head,
 .pw-battery-main { position: relative; z-index: 1; }
-.pw-battery-tile .pw-tile-head { color: var(--pw-text); }
+.pw-battery-tile .pw-tile-head { color: var(--pw-text); font-family: var(--pw-font-label); letter-spacing: var(--pw-label-spacing); text-transform: var(--pw-label-case); }
 .pw-battery-tile .pw-tile-head .pw-icon { color: var(--pw-battery-tint); }
 .pw-battery-main {
   display: flex;
@@ -2433,6 +2442,7 @@ ha-card.pw-card {
   font-size: clamp(var(--pw-fs-m), 12cqw, calc(var(--pw-fs-xl) * 0.9));
   font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift));
   line-height: 1;
+  letter-spacing: var(--pw-num-spacing);
 }
 .pw-battery-tile[data-state="unavailable"] .pw-battery-value { color: var(--pw-text); font-weight: var(--pw-fw-body); }
 .pw-battery-status {
@@ -2456,21 +2466,9 @@ ha-card.pw-card {
   background: var(--pw-battery-tint);
 }
 
-/* Runtime: HH:MM:SS with centered unit labels under each pair of digits */
+/* Runtime: highlighted theme surface with the active Halcyon sheen, only while available. */
 .pw-runtime-tile {
-  /* Energetic saturated yellow local semantics. The deep golden base keeps pure
-     white at WCAG AA over every translucent yellow pool; it is intentionally not
-     the often muted/olive --warning-color token. */
-  --pw-runtime-tint: #ffd400;
-  --pw-runtime-base: #5b4100;
-  --pw-runtime-hover-base: #604400;
-  --pw-runtime-ink: #ffffff;
-  /* Saturated depth plus three transparent yellow light pools: a broad warm
-     highlight, a soft upper-right sheen and a low reflected glow. */
-  --pw-runtime-wash:
-    radial-gradient(ellipse 115% 150% at 18% -12%, color-mix(in srgb, var(--pw-runtime-tint) 30%, transparent) 0%, color-mix(in srgb, var(--pw-runtime-tint) 16%, transparent) 34%, transparent 72%),
-    radial-gradient(ellipse 88% 130% at 78% 8%, color-mix(in srgb, var(--pw-runtime-tint) 20%, transparent) 0%, transparent 64%),
-    radial-gradient(ellipse 95% 135% at 100% 114%, color-mix(in srgb, var(--pw-runtime-tint) 22%, transparent) 0%, transparent 70%);
+  --pw-runtime-ink: var(--pw-highlight-ink);
   grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
@@ -2479,17 +2477,37 @@ ha-card.pw-card {
   width: 100%;
   min-height: 96px;
   padding: calc(11px * var(--pw-pad)) calc(13px * var(--pw-pad));
-  background-color: var(--pw-runtime-base);
-  background-image: var(--pw-runtime-wash);
-  box-shadow: none;
+  background-color: var(--pw-highlight-bg);
+  background-image: var(--pw-sheen);
+  box-shadow: var(--pw-on-shadow, var(--pw-tile-shadow));
   color: var(--pw-runtime-ink);
 }
-.pw-runtime-tile[data-state="unavailable"] { --pw-runtime-ink: var(--pw-text-strong); background-color: var(--pw-surface-2); background-image: none; color: var(--pw-text); }
-.pw-runtime-tile:hover:not(:disabled) {
-  background-color: var(--pw-runtime-hover-base);
-  background-image: var(--pw-runtime-wash);
+.pw-runtime-tile[data-state="unavailable"] {
+  --pw-runtime-ink: var(--pw-text);
+  background-color: var(--pw-surface-2);
+  background-image: none;
+  box-shadow: var(--pw-tile-shadow);
+  color: var(--pw-text);
 }
-.pw-runtime-tile[data-state="unavailable"]:hover:not(:disabled) { background-color: var(--pw-surface-2); background-image: none; }
+.pw-runtime-tile:hover:not(:disabled) {
+  background-color: var(--pw-highlight-hover-bg);
+  background-image: var(--pw-sheen);
+}
+.pw-runtime-tile[data-state="unavailable"]:hover:not(:disabled) {
+  background-color: var(--pw-surface-3);
+  background-image: none;
+  box-shadow: var(--pw-tile-shadow);
+}
+.pw-runtime-tile:active:not(:disabled) {
+  background-color: var(--pw-highlight-active-bg);
+  background-image: var(--pw-sheen);
+  box-shadow: var(--pw-well-shadow);
+}
+.pw-runtime-tile[data-state="unavailable"]:active:not(:disabled) {
+  background-color: var(--pw-surface-accent);
+  background-image: none;
+  box-shadow: var(--pw-well-shadow);
+}
 .pw-runtime-tile .pw-tile-head,
 .pw-runtime-tile .pw-runtime-label,
 .pw-runtime-tile .pw-runtime-sep,
@@ -2569,7 +2587,7 @@ ha-card.pw-card {
 }
 .pw-metric-tile .pw-tile-head { color: var(--pw-muted); }
 .pw-measure-tile .pw-tile-head { gap: 10px; }
-/* Theme-neutral icon well derived from native Home Assistant text and surface tokens. */
+/* Icon wells use the active theme accent as a quiet tint, never a status palette. */
 .pw-icon-well {
   display: inline-flex;
   align-items: center;
@@ -2580,8 +2598,8 @@ ha-card.pw-card {
   aspect-ratio: 1 / 1;
   overflow: hidden;
   border-radius: var(--pw-circle);
-  background: color-mix(in srgb, var(--pw-text) 8%, transparent);
-  color: var(--pw-muted);
+  background: color-mix(in srgb, var(--pw-accent) 14%, transparent);
+  color: var(--pw-accent-text);
   line-height: 0;
 }
 .pw-icon-well .pw-icon { width: 18px; height: 18px; --mdc-icon-size: 18px; color: inherit; }
@@ -2614,6 +2632,7 @@ ha-card.pw-card {
   font-size: var(--pw-fs-m);
   font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift));
   line-height: 1.1;
+  letter-spacing: var(--pw-label-spacing);
 }
 .pw-metric-tile[data-state="unavailable"] .pw-metric-value,
 .pw-metric-tile[data-state="unknown"] .pw-metric-value,
@@ -2632,74 +2651,86 @@ ha-card.pw-card {
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
-/* On colored result surfaces the glyph uses strong theme text inside a subtle
-   ring instead of a muted filled well, keeping icon contrast over every light layer. */
-.pw-test-result-tile .pw-icon-well {
-  color: var(--pw-text-strong);
-  background: transparent;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pw-text-strong) 20%, transparent);
-}
-.pw-test-result-tile[data-test-tone="ok"] {
-  --pw-test-color: var(--success-color, #43a047);
-  --pw-test-base: color-mix(in srgb, var(--pw-test-color) 14%, var(--pw-surface));
-  --pw-test-wash:
-    radial-gradient(ellipse 115% 150% at 18% -12%, color-mix(in srgb, var(--pw-test-color) 30%, transparent) 0%, color-mix(in srgb, var(--pw-test-color) 16%, transparent) 34%, transparent 72%),
-    radial-gradient(ellipse 88% 130% at 78% 8%, color-mix(in srgb, var(--pw-test-color) 20%, transparent) 0%, transparent 64%),
-    radial-gradient(ellipse 95% 135% at 100% 114%, color-mix(in srgb, var(--pw-test-color) 22%, transparent) 0%, transparent 70%);
-  background-color: var(--pw-test-base);
-  background-image: var(--pw-test-wash);
-  box-shadow: none;
-}
+/* Positive and negative test results share the same theme-derived highlighted
+   surface. Text, value and icon retain the outcome semantics without status colors. */
+.pw-test-result-tile[data-test-tone="ok"],
 .pw-test-result-tile[data-test-tone="danger"] {
-  --pw-test-color: var(--warning-color, #ffa600);
-  --pw-test-base: color-mix(in srgb, var(--pw-test-color) 14%, var(--pw-surface));
-  --pw-test-wash:
-    radial-gradient(ellipse 115% 150% at 18% -12%, color-mix(in srgb, var(--pw-test-color) 30%, transparent) 0%, color-mix(in srgb, var(--pw-test-color) 16%, transparent) 34%, transparent 72%),
-    radial-gradient(ellipse 88% 130% at 78% 8%, color-mix(in srgb, var(--pw-test-color) 20%, transparent) 0%, transparent 64%),
-    radial-gradient(ellipse 95% 135% at 100% 114%, color-mix(in srgb, var(--pw-test-color) 22%, transparent) 0%, transparent 70%);
-  background-color: var(--pw-test-base);
-  background-image: var(--pw-test-wash);
-  box-shadow: none;
+  --pw-test-ink: var(--pw-highlight-ink);
+  background-color: var(--pw-highlight-bg);
+  background-image: var(--pw-sheen);
+  box-shadow: var(--pw-on-shadow, var(--pw-tile-shadow));
+  color: var(--pw-test-ink);
 }
 .pw-test-result-tile[data-test-tone="neutral"] {
   background-color: var(--pw-surface-2);
   background-image: none;
 }
+.pw-test-result-tile[data-test-tone="ok"] .pw-icon-well,
+.pw-test-result-tile[data-test-tone="danger"] .pw-icon-well {
+  color: var(--pw-test-ink);
+  background: transparent;
+  box-shadow: none;
+}
 .pw-test-result-tile[data-test-tone="ok"]:hover:not(:disabled),
 .pw-test-result-tile[data-test-tone="danger"]:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--pw-test-color) 20%, var(--pw-surface));
-  background-image: var(--pw-test-wash);
+  background-color: var(--pw-highlight-hover-bg);
+  background-image: var(--pw-sheen);
+}
+.pw-test-result-tile[data-test-tone="ok"]:active:not(:disabled),
+.pw-test-result-tile[data-test-tone="danger"]:active:not(:disabled) {
+  background-color: var(--pw-highlight-active-bg);
+  background-image: var(--pw-sheen);
+  box-shadow: var(--pw-well-shadow);
 }
 .pw-test-result-tile[data-test-tone="ok"] .pw-tile-head,
 .pw-test-result-tile[data-test-tone="ok"] .pw-test-date,
 .pw-test-result-tile[data-test-tone="ok"] .pw-metric-reading,
 .pw-test-result-tile[data-test-tone="danger"] .pw-tile-head,
 .pw-test-result-tile[data-test-tone="danger"] .pw-test-date,
-.pw-test-result-tile[data-test-tone="danger"] .pw-metric-reading { color: var(--pw-text-strong); }
+.pw-test-result-tile[data-test-tone="danger"] .pw-metric-reading { color: var(--pw-test-ink); }
 
-/* Decorative washes are removed for users who ask for more contrast or reduced transparency. */
+/* Decorative sheen is removed when the user requests more contrast or less transparency. */
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .pw-card { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   .pw-runtime-tile,
   .pw-test-result-tile[data-test-tone="ok"],
-  .pw-test-result-tile[data-test-tone="danger"] { background-color: var(--pw-surface-2) !important; background-image: none !important; }
-  .pw-runtime-tile { --pw-runtime-ink: var(--pw-text-strong); color: var(--pw-text); }
+  .pw-test-result-tile[data-test-tone="danger"] {
+    --pw-runtime-ink: var(--pw-text);
+    --pw-test-ink: var(--pw-text);
+    background-color: var(--pw-surface-2) !important;
+    background-image: none !important;
+    box-shadow: var(--pw-tile-shadow) !important;
+    color: var(--pw-text) !important;
+  }
 }
 @media (forced-colors: active) {
+  .pw-card { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important; }
   .pw-runtime-tile,
   .pw-test-result-tile[data-test-tone="ok"],
-  .pw-test-result-tile[data-test-tone="danger"] { background-color: var(--pw-surface-2) !important; background-image: none !important; }
+  .pw-test-result-tile[data-test-tone="danger"],
+  .pw-runtime-tile[data-state="unavailable"] {
+    --pw-runtime-ink: CanvasText !important;
+    --pw-test-ink: CanvasText !important;
+    background-color: Canvas !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    color: CanvasText !important;
+  }
+  .pw-gauge-tick { stroke: CanvasText !important; }
+  .pw-gauge-tick.is-on { stroke: Highlight !important; }
   .pw-battery-segment { border: 1px solid CanvasText; background-color: Canvas !important; }
   .pw-battery-segment.is-filled { background-color: CanvasText !important; }
   .pw-battery-tile[data-state="unavailable"] .pw-battery-segments { opacity: 1; }
-  .pw-runtime-tile, .pw-runtime-tile[data-state="unavailable"] { --pw-runtime-ink: CanvasText !important; background-color: Canvas !important; color: CanvasText !important; }
-  .pw-diagnostics { --pw-terminal-bg: Canvas !important; --pw-terminal-border: CanvasText !important; --pw-terminal-rule: CanvasText !important; --pw-terminal-hover: Highlight !important; --pw-terminal-active: Highlight !important; --pw-terminal-chevron: Canvas !important; --pw-terminal-label: CanvasText !important; --pw-terminal-title: CanvasText !important; --pw-terminal-value: CanvasText !important; --pw-terminal-accent: CanvasText !important; --pw-terminal-focus: Highlight !important; --pw-terminal-danger: CanvasText !important; }
+  .pw-temp-area { fill: Canvas !important; }
+  .pw-temp-line, .pw-temp-point { stroke: Highlight !important; }
+  .pw-diagnostics { --pw-terminal-bg: Canvas !important; --pw-terminal-border: CanvasText !important; --pw-terminal-rule: CanvasText !important; --pw-terminal-hover: Highlight !important; --pw-terminal-active: Highlight !important; --pw-terminal-chevron: Canvas !important; --pw-terminal-label: CanvasText !important; --pw-terminal-title: CanvasText !important; --pw-terminal-value: CanvasText !important; --pw-terminal-accent: CanvasText !important; --pw-terminal-focus: Highlight !important; --pw-terminal-danger: CanvasText !important; background: Canvas !important; box-shadow: none !important; }
   .pw-terminal-row-interactive:hover:not(:disabled), .pw-terminal-row-interactive:active:not(:disabled) { color: HighlightText; }
   .pw-terminal-row-interactive:hover:not(:disabled) .pw-terminal-key, .pw-terminal-row-interactive:hover:not(:disabled) .pw-terminal-value, .pw-terminal-row-interactive:active:not(:disabled) .pw-terminal-key, .pw-terminal-row-interactive:active:not(:disabled) .pw-terminal-value { color: HighlightText; }
 }
 
 /* Temperature tile — WANAS Adaptive ΔT pattern: bubble header, dominant value, accent chart behind lower area */
 .pw-temp-tile {
-  --pw-temp-graph-color: var(--pw-muted);
+  --pw-temp-graph-color: var(--pw-accent-text);
   grid-column: 1 / -1;
   justify-content: flex-start;
   gap: 6px;
@@ -2708,8 +2739,7 @@ ha-card.pw-card {
   padding-bottom: 28px;
   overflow: hidden;
 }
-.pw-temp-tile[data-chart-tone="ok"] { --pw-temp-graph-color: var(--success-color, var(--pw-ok)); }
-.pw-temp-tile[data-chart-tone="danger"] { --pw-temp-graph-color: var(--error-color, var(--pw-danger)); }
+.pw-temp-tile[data-state="unavailable"] { --pw-temp-graph-color: var(--pw-muted); }
 .pw-temp-point { fill: none; stroke: var(--pw-temp-graph-color); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .pw-temp-tile > *:not(.pw-temp-graph) { position: relative; z-index: 1; }
 .pw-temp-tile .pw-tile-head {
@@ -2719,10 +2749,12 @@ ha-card.pw-card {
   width: 100%;
   min-width: 0;
   color: var(--pw-muted);
-  font-family: var(--pw-font);
+  font-family: var(--pw-font-label);
   font-size: var(--pw-fs-m);
   font-weight: calc(500 + var(--pw-weight-shift));
   line-height: var(--pw-lh-condensed);
+  letter-spacing: var(--pw-label-spacing);
+  text-transform: var(--pw-label-case);
 }
 .pw-delta-bubble {
   flex: none;
@@ -2732,8 +2764,8 @@ ha-card.pw-card {
   width: 34px;
   height: 34px;
   border-radius: var(--pw-circle);
-  color: var(--pw-accent);
-  background: color-mix(in srgb, var(--pw-text) 8%, transparent);
+  color: var(--pw-accent-text);
+  background: color-mix(in srgb, var(--pw-accent) 14%, transparent);
 }
 .pw-delta-bubble .pw-icon { width: 18px; height: 18px; --mdc-icon-size: 18px; color: inherit; }
 .pw-temp-tile .pw-tile-name {
@@ -2756,19 +2788,20 @@ ha-card.pw-card {
 }
 .pw-temp-value {
   color: inherit;
-  font-family: var(--pw-font-display);
+  font-family: var(--pw-font-number);
   font-size: clamp(calc(var(--pw-fs-xl) * 1.1), 22cqw, var(--pw-fs-4xl, 32px));
-  font-weight: calc(600 + var(--pw-weight-shift));
+  font-weight: calc(var(--pw-number-weight) + var(--pw-weight-shift));
   line-height: 1.1;
-  letter-spacing: normal;
+  letter-spacing: var(--pw-num-spacing);
 }
 .pw-temp-unit {
   margin-left: 1px;
   color: var(--pw-muted);
-  font-family: var(--pw-font);
+  font-family: var(--pw-font-label);
   font-size: calc(var(--pw-fs-m) * 1.0714285714);
   font-weight: var(--pw-fw-medium);
   line-height: 1.1;
+  letter-spacing: var(--pw-label-spacing);
 }
 .pw-temp-tile[data-state="unavailable"] .pw-temp-value { color: var(--pw-muted); font-weight: var(--pw-fw-body); }
 .pw-temp-graph {
@@ -2783,7 +2816,7 @@ ha-card.pw-card {
   color: var(--pw-temp-graph-color);
   pointer-events: none;
 }
-.pw-temp-area { fill: color-mix(in srgb, var(--pw-temp-graph-color) 18%, transparent); }
+.pw-temp-area { fill: color-mix(in srgb, var(--pw-temp-graph-color) 14%, transparent); }
 .pw-temp-line {
   fill: none;
   stroke: var(--pw-temp-graph-color);
@@ -2818,10 +2851,10 @@ ha-card.pw-card {
   color: var(--pw-muted);
   font-family: var(--pw-font-label);
   font-size: var(--pw-fs-xs);
-  font-weight: var(--pw-fw-bold);
+  font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift));
   letter-spacing: var(--pw-label-spacing);
   text-align: right;
-  text-transform: uppercase;
+  text-transform: var(--pw-label-case);
 }
 .pw-elec-label {
   display: flex;
@@ -2830,9 +2863,12 @@ ha-card.pw-card {
   min-width: 0;
   padding: 6px 2px;
   color: var(--pw-muted);
+  font-family: var(--pw-font-label);
   font-size: var(--pw-fs-s);
   font-weight: var(--pw-fw-medium);
   line-height: 1.25;
+  letter-spacing: var(--pw-label-spacing);
+  text-transform: var(--pw-label-case);
   overflow-wrap: anywhere;
 }
 .pw-elec-cell {
@@ -2843,37 +2879,39 @@ ha-card.pw-card {
   border-radius: var(--pw-radius-sm);
   background: var(--pw-surface);
   color: var(--pw-text);
-  font: inherit;
+  font-family: var(--pw-font-number);
   font-size: var(--pw-fs-s);
-  font-weight: var(--pw-fw-semibold);
+  font-weight: calc(var(--pw-number-weight) + var(--pw-weight-shift));
   font-variant-numeric: tabular-nums;
+  letter-spacing: var(--pw-num-spacing);
   text-align: right;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.2s ease, color 0.2s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 .pw-elec-cell:hover:not(:disabled) { background: var(--pw-surface-3); }
+.pw-elec-cell:active:not(:disabled) { background: var(--pw-surface-accent); box-shadow: var(--pw-well-shadow); }
 .pw-elec-cell:disabled { cursor: default; }
 .pw-elec-cell[data-state="unavailable"] { color: var(--pw-muted); }
 
-/* Diagnostics: terminal typography and structure with a palette derived live from
-   standard Home Assistant theme tokens. Dark themes get a dark terminal, light
-   themes get a light terminal; no fixed green/black palette or private theme var. */
+/* Diagnostics: a native theme panel with functional disclosure and interactive rows. */
 .pw-diagnostics {
-  --pw-terminal-base: color-mix(in srgb, var(--primary-background-color, var(--pw-surface)) 62%, var(--card-background-color, var(--pw-surface)));
-  --pw-terminal-bg: color-mix(in srgb, var(--primary-text-color, var(--pw-text)) 3%, var(--pw-terminal-base));
-  --pw-terminal-border: color-mix(in srgb, var(--secondary-text-color, var(--pw-muted)) 86%, var(--pw-terminal-bg));
-  --pw-terminal-rule: color-mix(in srgb, var(--divider-color, var(--pw-line)) 72%, var(--secondary-text-color, var(--pw-muted)));
-  --pw-terminal-hover: color-mix(in srgb, var(--primary-text-color, var(--pw-text)) 4%, var(--pw-terminal-bg));
-  --pw-terminal-active: color-mix(in srgb, var(--primary-text-color, var(--pw-text)) 8%, var(--pw-terminal-bg));
-  --pw-terminal-chevron: color-mix(in srgb, var(--primary-text-color, var(--pw-text)) 7%, var(--pw-terminal-bg));
-  --pw-terminal-label: var(--secondary-text-color, var(--pw-muted));
-  --pw-terminal-title: var(--primary-text-color, var(--pw-text));
-  --pw-terminal-value: var(--primary-text-color, var(--pw-text));
-  --pw-terminal-accent: color-mix(in srgb, var(--primary-color, var(--accent-color, var(--pw-accent))) 40%, var(--pw-terminal-title));
-  --pw-terminal-focus: var(--pw-terminal-accent);
-  --pw-terminal-danger: var(--pw-danger);
+  --pw-terminal-bg: var(--pw-surface-2);
+  --pw-terminal-border: var(--pw-line);
+  --pw-terminal-rule: var(--pw-line);
+  --pw-terminal-hover: var(--pw-surface-3);
+  --pw-terminal-active: var(--pw-surface-accent);
+  --pw-terminal-chevron: var(--pw-surface-3);
+  --pw-terminal-label: var(--pw-muted);
+  --pw-terminal-title: var(--pw-text-strong);
+  --pw-terminal-value: var(--pw-text);
+  --pw-terminal-accent: var(--pw-accent-text);
+  --pw-terminal-focus: var(--pw-focus);
+  --pw-terminal-danger: var(--pw-text-strong);
   min-width: 0;
+  border-radius: var(--pw-tile-radius);
+  background: var(--pw-terminal-bg);
+  box-shadow: var(--pw-tile-shadow);
 }
 .pw-diag-summary {
   display: flex;
@@ -2881,17 +2919,18 @@ ha-card.pw-card {
   gap: 10px;
   min-height: 56px;
   padding: calc(10px * var(--pw-pad)) calc(14px * var(--pw-pad));
-  border: var(--pw-line-width) solid var(--pw-terminal-border);
+  border: 0;
   border-radius: var(--pw-tile-radius);
   background: var(--pw-terminal-bg);
   color: var(--pw-terminal-title);
-  font-family: var(--pw-font-code);
+  font-family: var(--pw-font-heading);
   font-size: var(--pw-fs-m);
-  font-weight: var(--pw-fw-medium);
+  font-weight: var(--pw-title-weight);
   line-height: var(--pw-lh-condensed);
+  letter-spacing: var(--pw-display-spacing);
   list-style: none;
   cursor: pointer;
-  transition: background-color 0.2s ease, border-color 0.2s ease;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 .pw-diag-summary:hover { background: var(--pw-terminal-hover); }
 .pw-diag-summary::-webkit-details-marker { display: none; }
@@ -2915,6 +2954,7 @@ ha-card.pw-card {
   border-radius: var(--pw-circle);
   background: var(--pw-terminal-chevron);
   color: var(--pw-terminal-title);
+  box-shadow: var(--pw-well-shadow);
 }
 .pw-summary-chevron .pw-icon { width: 18px; height: 18px; --mdc-icon-size: 18px; }
 .pw-diagnostics[open] > .pw-diag-summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
@@ -2923,12 +2963,11 @@ ha-card.pw-card {
 .pw-terminal {
   min-width: 0;
   padding: calc(13px * var(--pw-pad)) calc(10px * var(--pw-pad)) calc(11px * var(--pw-pad));
-  border: var(--pw-line-width) solid var(--pw-terminal-border);
-  border-top: 0;
+  border: 0;
   border-radius: 0 0 var(--pw-tile-radius) var(--pw-tile-radius);
   background: var(--pw-terminal-bg);
   color: var(--pw-terminal-label);
-  font-family: var(--pw-font-code);
+  font-family: var(--pw-font);
   font-size: var(--pw-fs-s);
   line-height: 1.45;
   overflow: hidden;
@@ -2943,10 +2982,12 @@ ha-card.pw-card {
   margin: 0 0 5px;
   padding: 0 calc(6px * var(--pw-pad));
   color: var(--pw-terminal-label);
-  font-family: inherit;
+  font-family: var(--pw-font-label);
   font-size: var(--pw-fs-xs);
-  font-weight: var(--pw-fw-bold);
+  font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift));
   line-height: var(--pw-lh-condensed);
+  letter-spacing: var(--pw-label-spacing);
+  text-transform: var(--pw-label-case);
   overflow-wrap: anywhere;
 }
 .pw-terminal-rows { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -2970,19 +3011,22 @@ ha-card.pw-card {
 .pw-terminal-key {
   min-width: 0;
   color: var(--pw-terminal-label);
-  font-family: var(--pw-font-code);
+  font-family: var(--pw-font-label);
   font-size: var(--pw-fs-xs);
-  font-weight: 400;
+  font-weight: calc(var(--pw-fw-medium) + var(--pw-weight-shift));
   line-height: 1.45;
+  letter-spacing: var(--pw-label-spacing);
+  text-transform: var(--pw-label-case);
   overflow-wrap: anywhere;
 }
 .pw-terminal-value {
   min-width: 0;
   color: var(--pw-terminal-value);
-  font-family: var(--pw-font-code);
+  font-family: var(--pw-font-number);
   font-size: var(--pw-fs-s);
-  font-weight: var(--pw-fw-semibold);
+  font-weight: calc(var(--pw-number-weight) + var(--pw-weight-shift));
   font-variant-numeric: tabular-nums;
+  letter-spacing: var(--pw-num-spacing);
   overflow-wrap: anywhere;
 }
 .pw-terminal-row-interactive { min-height: 32px; cursor: pointer; transition: background-color 0.16s ease; }
@@ -3006,21 +3050,25 @@ ha-card.pw-card {
   gap: 8px;
   padding: 22px 14px;
   border: 0;
-  border-radius: var(--pw-panel-radius);
+  border-radius: var(--pw-tile-radius);
   background: var(--pw-surface-2);
+  box-shadow: var(--pw-tile-shadow);
   text-align: center;
 }
-.pw-state-icon { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: var(--pw-circle); color: var(--pw-muted); background: var(--pw-surface); }
+.pw-state-icon { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: var(--pw-circle); color: var(--pw-accent-text); background: color-mix(in srgb, var(--pw-accent) 14%, transparent); }
 .pw-state-icon .pw-icon { width: 23px; height: 23px; --mdc-icon-size: 23px; }
-.pw-state-title { margin: 0; color: var(--pw-text); font-size: var(--pw-fs-l); font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift)); line-height: var(--pw-lh-condensed); }
+.pw-state-title { margin: 0; color: var(--pw-text-strong); font-family: var(--pw-font-heading); font-size: var(--pw-fs-l); font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift)); line-height: var(--pw-lh-condensed); letter-spacing: var(--pw-display-spacing); }
 .pw-state-body { margin: 0; max-width: 420px; color: var(--pw-muted); font-size: var(--pw-fs-s); line-height: var(--pw-lh-normal); }
 
 /* Focus visibility */
 button:focus-visible,
 summary:focus-visible {
-  outline: 2px solid var(--pw-accent);
+  outline: 2px solid var(--pw-focus);
   outline-offset: 2px;
 }
+.pw-runtime-tile:focus-visible,
+.pw-test-result-tile[data-test-tone="ok"]:focus-visible,
+.pw-test-result-tile[data-test-tone="danger"]:focus-visible { outline-color: var(--pw-highlight-ink); }
 
 /* Very narrow cards trim outer horizontal padding so the full device name stays on one WANAS-style title line and title→status spacing stays 24px. */
 @container (max-width: 300px) {
@@ -3078,32 +3126,37 @@ summary:focus-visible {
 
 /* Editor styles. Home Assistant owns the only card preview outside this shadow root. */
 :host {
-  --pe-surface: var(--ha-card-background, var(--card-background-color, #ffffff));
-  --pe-surface-2: var(--secondary-background-color, color-mix(in srgb, var(--primary-text-color, #1b1f24) 5%, var(--pe-surface)));
-  --pe-text: var(--primary-text-color, #1b1f24);
-  --pe-muted: var(--secondary-text-color, #5c6675);
-  --pe-line: var(--ha-card-border-color, var(--divider-color, rgba(15, 23, 42, 0.14)));
-  --pe-accent: var(--primary-color, var(--accent-color, #3b6fd8));
-  --pe-radius: var(--ha-border-radius-md, var(--ha-card-border-radius, 10px));
-  --pe-font: var(--ha-font-family-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
-  --pe-font-heading: var(--ha-font-family-heading, var(--pe-font));
-  --pe-font-code: var(--ha-font-family-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  --pe-surface: var(--ha-card-background, var(--card-background-color, Canvas));
+  --pe-surface-2: var(--halcyon-surface-2, var(--secondary-background-color, color-mix(in srgb, var(--pe-text) 5%, var(--pe-surface))));
+  --pe-text: var(--halcyon-text, var(--primary-text-color, CanvasText));
+  --pe-muted: var(--halcyon-muted, var(--secondary-text-color, color-mix(in srgb, var(--pe-text) 70%, var(--pe-surface))));
+  --pe-line: var(--halcyon-line, var(--ha-card-border-color, var(--divider-color, color-mix(in srgb, var(--pe-text) 18%, transparent))));
+  --pe-accent: var(--halcyon-accent-text, var(--primary-color, var(--accent-color, var(--pe-text))));
+  --pe-radius: var(--ha-border-radius-md, var(--ha-tile-border-radius, var(--ha-card-border-radius, 10px)));
+  --pe-font: var(--ha-font-family-body, var(--halcyon-font, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif));
+  --pe-font-heading: var(--ha-font-family-heading, var(--halcyon-font-display, var(--pe-font)));
+  --pe-font-code: var(--halcyon-font-mono, var(--ha-font-family-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace));
   --pe-fs-xs: var(--ha-font-size-xs, 11px);
   --pe-fs-s: var(--ha-font-size-s, 12px);
   --pe-fs-m: var(--ha-font-size-m, 14px);
   --pe-fs-l: var(--ha-font-size-l, 16px);
   --pe-fw-medium: var(--ha-font-weight-medium, 500);
   --pe-fw-semibold: var(--ha-font-weight-semibold, var(--ha-font-weight-bold, 600));
+  --pe-title-weight: var(--ha-font-weight-heading, var(--pe-fw-semibold));
+  --pe-label-case: var(--halcyon-label-case, none);
+  --pe-label-spacing: var(--halcyon-label-spacing, normal);
+  --pe-tile-shadow: var(--halcyon-tile-shadow, none);
+  --pe-well-shadow: var(--halcyon-well-shadow, none);
   display: block;
   min-width: 0;
 }
 .pw-editor, .pw-editor * { box-sizing: border-box; }
 .pw-editor { display: block; width: 100%; min-width: 0; container-type: inline-size; color: var(--pe-text); font-family: var(--pe-font); font-size: var(--pe-fs-m); line-height: 1.4; }
-.pw-editor h3 { margin: 0 0 14px; color: var(--pe-text); font-family: var(--pe-font-heading); font-size: var(--pe-fs-l); font-weight: var(--pe-fw-semibold); line-height: 1.3; overflow-wrap: anywhere; }
+.pw-editor h3 { margin: 0 0 14px; color: var(--pe-text); font-family: var(--pe-font-heading); font-size: var(--pe-fs-l); font-weight: var(--pe-title-weight); line-height: 1.3; letter-spacing: var(--halcyon-display-spacing, normal); overflow-wrap: anywhere; }
 .pw-editor h4 { margin: 0; color: var(--pe-text); font-family: var(--pe-font-heading); font-size: var(--pe-fs-m); font-weight: var(--pe-fw-semibold); line-height: 1.3; overflow-wrap: anywhere; }
 .pw-editor h5 { margin: 0; color: var(--pe-text); font-family: var(--pe-font-heading); font-size: var(--pe-fs-s); font-weight: var(--pe-fw-semibold); line-height: 1.3; overflow-wrap: anywhere; }
 .pw-editor-controls { display: flex; flex-direction: column; gap: 14px; width: 100%; min-width: 0; }
-.pw-editor-panel { display: flex; flex-direction: column; gap: 12px; width: 100%; min-width: 0; padding: 14px; border: 1px solid var(--pe-line); border-radius: var(--pe-radius); background: var(--pe-surface); }
+.pw-editor-panel { display: flex; flex-direction: column; gap: 12px; width: 100%; min-width: 0; padding: 14px; border: 1px solid var(--pe-line); border-radius: var(--pe-radius); background: var(--pe-surface); box-shadow: var(--pe-tile-shadow); }
 .pw-editor-section-head { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .pw-editor .pw-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .pw-editor .pw-field > label { color: var(--pe-text); font-size: var(--pe-fs-s); font-weight: var(--pe-fw-semibold); }
@@ -3131,18 +3184,18 @@ summary:focus-visible {
 .pw-editor .pw-vis-section-row .pw-vis-name { font-weight: var(--pe-fw-semibold); }
 /* Order controls use native buttons and token-derived surfaces, not private theme styles. */
 .pw-order-toolbar { display: flex; min-width: 0; }
-.pw-order-reset { appearance: none; display: inline-flex; align-items: center; justify-content: center; min-height: 40px; max-width: 100%; padding: 8px 12px; border: 1px solid var(--pe-line); border-radius: calc(var(--pe-radius) * 0.8); background: var(--pe-surface-2); color: var(--pe-text); font: inherit; font-size: var(--pe-fs-s); font-weight: var(--pe-fw-semibold); line-height: 1.3; text-align: center; white-space: normal; cursor: pointer; transition: background-color 0.16s ease, border-color 0.16s ease; }
+.pw-order-reset { appearance: none; display: inline-flex; align-items: center; justify-content: center; min-height: 40px; max-width: 100%; padding: 8px 12px; border: 1px solid var(--pe-line); border-radius: calc(var(--pe-radius) * 0.8); background: var(--pe-surface-2); color: var(--pe-text); box-shadow: var(--pe-well-shadow); font: inherit; font-size: var(--pe-fs-s); font-weight: var(--pe-fw-semibold); line-height: 1.3; text-align: center; white-space: normal; cursor: pointer; transition: background-color 0.16s ease, border-color 0.16s ease; }
 .pw-order-reset:hover:not(:disabled), .pw-order-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--pe-accent) 11%, var(--pe-surface)); border-color: color-mix(in srgb, var(--pe-accent) 45%, var(--pe-line)); }
 .pw-order-reset:active:not(:disabled), .pw-order-btn:active:not(:disabled) { background: color-mix(in srgb, var(--pe-accent) 18%, var(--pe-surface)); }
 .pw-order-reset:focus-visible, .pw-order-btn:focus-visible { outline: 2px solid var(--pe-accent); outline-offset: 2px; }
 .pw-order-reset:disabled, .pw-order-btn:disabled { opacity: 0.38; cursor: default; }
 .pw-order-groups { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
-.pw-order-group { position: relative; min-width: 0; overflow: clip; border: 1px solid var(--pe-line); border-radius: calc(var(--pe-radius) * 0.9); background: var(--pe-surface-2); transition: border-color 0.16s ease; }
+.pw-order-group { position: relative; min-width: 0; overflow: clip; border: 1px solid var(--pe-line); border-radius: calc(var(--pe-radius) * 0.9); background: var(--pe-surface-2); box-shadow: var(--pe-well-shadow); transition: border-color 0.16s ease; }
 .pw-order-group.is-drop-target-section { border-color: color-mix(in srgb, var(--pe-accent) 55%, var(--pe-line)); }
 .pw-order-group-title { padding: 9px 11px; background: color-mix(in srgb, var(--pe-surface) 58%, transparent); }
 .pw-order-list { list-style: none; display: flex; flex-direction: column; gap: 0; min-width: 0; margin: 0; padding: 0; }
 .pw-order-row { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 52px; padding: 5px 6px 5px 4px; border-top: 1px solid var(--pe-line); color: var(--pe-text); background: transparent; transition: background-color 0.16s ease, opacity 0.16s ease; }
-.pw-order-row.is-hidden-tile { background: color-mix(in srgb, var(--pe-text) 3%, transparent); }
+.pw-order-row.is-hidden-tile { background: var(--pe-surface); }
 .pw-order-row.is-dragging { opacity: 0.48; }
 .pw-order-row.is-drop-target { background: color-mix(in srgb, var(--pe-accent) 12%, var(--pe-surface-2)); }
 .pw-order-row.is-drop-before::before,
@@ -3158,12 +3211,12 @@ summary:focus-visible {
 .pw-order-name { min-width: 0; color: var(--pe-text); font-size: var(--pe-fs-s); font-weight: var(--pe-fw-medium); line-height: 1.3; overflow-wrap: anywhere; }
 .pw-order-role { display: block; min-width: 0; color: var(--pe-muted); font-family: var(--pe-font-code); font-size: var(--pe-fs-xs); font-weight: 400; line-height: 1.3; overflow-wrap: anywhere; }
 .pw-order-hidden { flex: none; max-width: 7em; padding: 2px 6px; border-radius: var(--pe-radius); background: color-mix(in srgb, var(--pe-text) 9%, transparent); color: var(--pe-text); font-size: var(--pe-fs-xs); font-weight: var(--pe-fw-medium); line-height: 1.3; text-align: center; }
-.pw-order-btn { appearance: none; flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--pe-line); border-radius: calc(var(--pe-radius) * 0.65); background: var(--pe-surface); color: var(--pe-text); font-family: var(--pe-font); font-size: var(--pe-fs-l); font-weight: var(--pe-fw-semibold); line-height: 1; cursor: pointer; transition: background-color 0.16s ease, border-color 0.16s ease; }
+.pw-order-btn { appearance: none; flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--pe-line); border-radius: calc(var(--pe-radius) * 0.65); background: var(--pe-surface); color: var(--pe-text); box-shadow: var(--pe-well-shadow); font-family: var(--pe-font); font-size: var(--pe-fs-l); font-weight: var(--pe-fw-semibold); line-height: 1; cursor: pointer; transition: background-color 0.16s ease, border-color 0.16s ease; }
 .pw-order-live { margin: 0; min-height: 1.45em; color: var(--pe-muted); font-size: var(--pe-fs-s); line-height: 1.45; overflow-wrap: anywhere; }
 .pw-editor .pw-editor-advanced { min-width: 0; padding: 0; overflow: clip; border: 1px solid var(--pe-line); border-radius: var(--pe-radius); background: var(--pe-surface); }
 .pw-editor .pw-editor-advanced > summary { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; cursor: pointer; }
 .pw-editor .pw-editor-advanced > summary::marker { color: var(--pe-accent); }
-.pw-advanced-kicker { color: var(--pe-muted); font-size: var(--pe-fs-xs); font-weight: var(--pe-fw-semibold); letter-spacing: 0.055em; text-transform: uppercase; }
+.pw-advanced-kicker { color: var(--pe-muted); font-family: var(--pe-font-heading); font-size: var(--pe-fs-xs); font-weight: var(--pe-fw-semibold); letter-spacing: var(--pe-label-spacing); text-transform: var(--pe-label-case); }
 .pw-advanced-title { color: var(--pe-text); font-family: var(--pe-font-heading); font-size: var(--pe-fs-m); font-weight: var(--pe-fw-semibold); }
 .pw-mapping-content { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 0 14px 14px; }
 .pw-mapping-description { margin: 0; color: var(--pe-text); font-size: var(--pe-fs-s); line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }

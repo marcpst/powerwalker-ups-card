@@ -2,6 +2,27 @@
 
 Wszystkie istotne zmiany w projekcie są dokumentowane w tym pliku. Format oparty na Keep a Changelog; wersjonowanie semver.
 
+## [3.0.0] — 2026-12-28 (przygotowane, nieopublikowane)
+
+Główne wydanie wizualne: kompletna warstwa sterowana aktywnym motywem Home Assistant lub Halcyon, bez własnej palety statusów i bez zależności runtime od motywu. Schemat konfiguracji i zachowanie funkcjonalne pozostają wstecznie kompatybilne z 2.5.0; zmienia się wyłącznie repozytorium karty. Produkcyjny Home Assistant, integracja, UPS, Modbus, Waveshare, dashboardy i automatyzacje nie są zmieniane.
+
+### Zmieniono
+
+- **Role motywu zamiast palety karty:** cała warstwa wizualna używa oficjalnych tokenów Home Assistant oraz — gdy aktywny motyw je udostępnia — rzeczywistych tokenów Halcyon, każdy z jawnym fallbackiem. Karta nie importuje Halcyon, nie wykrywa go po nazwie/selektorze/fladze i działa z natywnymi motywami HA Light/Dark. Powierzchnie, rama, cień, promienie, odstępy, typografia, waga i obróbka etykiet pochodzą z motywu, w tym wyniesienie/wklęsłość Tactile/Glass, płaskość Minimal, fonty Mission/Condensed/Dot i głębia rozmycia Glass.
+- **Stan bez kolorów semantycznych:** zieleń/czerwień/żółć/pomarańcz/błękit nie kodują już obciążenia, temperatury, jakości, wyniku testu baterii, połączenia ani ważności alertu. Stan przekazują tekst, wartości, liczby, ikony i stabilne `data-*`. Pozytywny i negatywny wynik testu mają identyczną wyróżnioną powierzchnię; alerty i przeciążenie pozostają neutralne, a różnicę ważności niosą treść, ikona i kolejność.
+- **Czas podtrzymania i wynik testu:** zamiast żółtego/zielonego/bursztynowego gradientu radialnego wyróżnione kafelki łączą lokalny tint akcentu na natywnej powierzchni (22% normalnie, 18% hover, 16% wciśnięcie) z rzeczywistym połyskiem motywu `var(--hx-g, none)` i cieniem motywu. Gdy Halcyon ma gradienty ON, używane jest jego światło; OFF i natywne HA dają płaską powierzchnię bez zastępczego gradientu. Usunięto wszystkie literalne kolory i gradienty z bloku stylów.
+- **Wykresy i mierniki:** wskaźnik obciążenia, linia/pole temperatury i symbole ostrzeżeń używają wyliczonego accent-text; bateria używa accent-text dla wypełnienia i 20% tinta akcentu dla pustych pól. Brak progowych palet odczytu.
+- **Diagnostyka:** zachowany układ terminala i monospace, ale panel jest natywną powierzchnią motywu: tło surface-2, promień kafelka, cień/wklęsłość lub styl płaski, linia i typografia z motywu, etykiety muted, wartości głównym atramentem, prompt accent-text, warning mocnym atramentem zamiast czerwieni. Hover/wciśnięcie/fokus używają ról motywu.
+- **Edytor:** nagłówek i kontrolki dziedziczą fonty, powierzchnie, narożniki, cienie i przypadek etykiet motywu; przyciski kolejności/reset mają cień well. Przełączanie motywu zmienia computed styles bez modyfikacji konfiguracji.
+- **Preferencje:** wysokie contrast/reduced transparency usuwają dekoracyjny filtr i połysk, przywracając płaską powierzchnię; forced-colors mapuje na Canvas/CanvasText/Highlight, reduced motion wyłącza przejścia. Wszystkie dotychczasowe funkcje, mapowania, wiele UPS, Recorder, more-info, widoczność, układ i edytor pozostają bez zmian.
+- **Dokumentacja i pakiet:** README EN/PL, informacje o wydaniu 3.0.0, metadane wersji i walidator opisują nową architekturę. Brak zmian w integracji lub rejestrach Modbus.
+
+### Testy
+
+- `npm run check`: składnia, walidacja pakietu i **7569 kontroli Node**, w tym brak literalnej palety/gradientów, fallbacki wszystkich prywatnych tokenów, opcjonalny połysk, neutralne alerty i media preferencji.
+- **29 testów w rzeczywistym headless Firefox**: pełna macierz 44 wariantów (21 bazowych motywów Halcyon × gradienty ON/OFF + HA Light/Dark) na żywo w jednym dokumencie, kontrasty, cienie, promienie, typografia, sheen ON/OFF, alerty/przeciążenie, Diagnostyka i edytor we wszystkich bazowych motywach, pełna regresja funkcji. Bez screenshotów.
+- Wyniki Chromium, ryzyka i ograniczenia weryfikacji opisuje raport wdrożeniowy; wersja pozostaje przygotowana do publikacji dopiero po końcowych kontrolach i zgodzie właściciela. Zmiany na produkcyjnym HAOS nie były wykonywane.
+
 ## [2.5.0] — 2026-12-28
 
 Wydanie niezawodnej widoczności parametrów, adaptacji Diagnostyki do motywu i wyrazistszego żółtego czasu podtrzymania. Wstecznie kompatybilne wobec konfiguracji 2.3/2.4; zmienia wyłącznie repozytorium karty. Nie aktualizuje produkcyjnego Home Assistant, integracji PowerWalker UPS, rejestrów Modbus, UPS, Waveshare, dashboardów ani automatyzacji.

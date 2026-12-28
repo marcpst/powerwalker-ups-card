@@ -1,8 +1,8 @@
 {
   "name": "powerwalker-ups-card",
-  "version": "2.5.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "Read-only PowerWalker UPS Lovelace card with native theming, free tile layout, 100-square battery meter, theme-adaptive visibility modes, diagnosed readings and terminal diagnostics",
+  "description": "Read-only PowerWalker UPS Lovelace card with a complete theme-driven visual layer, optional Halcyon sheen, free tile layout, 100-square battery meter, reliable visibility modes, diagnosed readings and theme-native diagnostics",
   "license": "MIT",
   "type": "commonjs",
   "scripts": {
