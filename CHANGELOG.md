@@ -2,6 +2,25 @@
 
 Wszystkie istotne zmiany w projekcie są dokumentowane w tym pliku. Format oparty na Keep a Changelog; wersjonowanie semver.
 
+## [2.1.0] — 2026-12-28 (candidate, not published)
+
+Wydanie porządkowe i dostępnościowe. **Zmiany lokalne; produkcja pozostaje na 2.0.0, a dotychczasowe tagi i historia nie są zmieniane.**
+
+### Poprawiono
+
+- Wykres temperatury nie dzieli już jednego trendu na fragmenty z powodu pustych bloków Recorder. Recorder zapisuje zmiany stanu, więc brak wierszy przy niezmienionej wartości nie jest przerwą w pomiarach. Rzeczywiste obserwacje po obu stronach łączą się w ciągłą linię; jawne rekordy niepoprawne/niedostępne nadal tworzą przerwę bez interpolacji.
+- Przerwa z bloku zawierającego wyłącznie wartości niepoprawne jest przenoszona na następną poprawną obserwację. Zduplikowane znaczniki czasu są prawidłowo łączone przez uśrednienie wartości i sumę logiczną informacji o przerwie. Brak zakresu czasu nie tworzy już `NaN` we współrzędnych SVG.
+- Etykiety terminala diagnostycznego i wartości niedostępne używają adaptacyjnej mieszanki tekstu głównego i powierzchni motywu, jeśli pomocniczy kolor motywu ma zbyt niski kontrast na zabarwionej powierzchni.
+- CI nie zależy już od przestarzałej akcji HACS ani od brakującego pakietu `firefox-esr` w Ubuntu. Testy przeglądarkowe instalują przypięty oficjalne archiwum Firefox ESR od Mozilla i sprawdzają jego SHA-256.
+
+### Zmieniono
+
+- Motywowanie korzysta wyłącznie ze standardowych tokenów Home Assistant i dziedziczenia CSS. Usunięto wszystkie odwołania runtime do Halcyon i prywatnych zmiennych `--hx-*`. Czas podtrzymania ma subtelny radialny odcień tokenu ostrzeżenia, pozytywny test baterii tokenu sukcesu, negatywny tokenu ostrzeżenia, a nieznany jest płaski neutralny. Brak ukośnego połysku i zależności od flag gradientów prywatnego motywu.
+- Dekoracyjne odcienie są wyłączane przez `prefers-contrast: more`, `prefers-reduced-transparency: reduce` i `forced-colors: active`; animacja fal nadal respektuje `prefers-reduced-motion`.
+- Diagnostyka to kompaktowy raport w stylu terminala monospace z promptem `>_`, nagłówkiem natywnego `<details>` i trzema grupami. Zachowano wszystkie 20 pól; 17 wierszy opartych na encjach nadal wysyła `hass-more-info` dla tej samej encji, a trzy wartości statyczne są nieinteraktywne. Usunięto kafelkową siatkę i dekoracyjne ikony parametrów. Etykiety układają się nad wartościami na wąskich kartach.
+- README (EN/PL) opisuje instalację przez natywny Marketplace lub ręcznie, bezpieczne cache-busting URL, prawdziwe zachowanie Recorder przy rzadkich zmianach, motywy i diagnostykę. `hacs.json` pozostaje wymaganym plikiem metadanych czytanym przez natywny Marketplace, nie oznacza instalacji HACS.
+- Metadane wersji: 2.1.0 w `package.json`, runtime, metadanych wydania i walidatorze. Kontrakt encji integracji `powerwalker_ups >=2.0.0` bez zmian.
+
 ## [2.0.0] — 2026-12-28
 
 First product/HACS publication candidate. **Prepared/tested in mock harnesses; production remains on 1.3.3 until separately approved and deployed.**

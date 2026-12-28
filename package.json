@@ -1,8 +1,8 @@
 {
   "name": "powerwalker-ups-card",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
-  "description": "Theme-adaptive read-only PowerWalker UPS Lovelace card",
+  "description": "Read-only PowerWalker UPS Lovelace card using native Home Assistant theming",
   "license": "MIT",
   "type": "commonjs",
   "scripts": {

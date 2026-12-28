@@ -1,19 +1,44 @@
 # PowerWalker UPS Card
 
-`custom:powerwalker-ups-card` is a dependency-free, single-file Lovelace card for the [PowerWalker UPS integration](https://github.com/marcpst/powerwalker-ups-integration). It is **presentation-only and read-only**, automatically discovers devices from its own `powerwalker_ups` integration, supports several UPS units and manual alternative entities, and derives every colour/typography/surface from the active Home Assistant theme (including Halcyon).
+`custom:powerwalker-ups-card` is a dependency-free, single-file Lovelace card for a PowerWalker UPS. It is **read-only**: it displays measurements, a compact temperature history chart and diagnostics without changing the UPS, automations, entities or Home Assistant configuration.
 
-[Polski README](README.pl.md) · [Changelog](CHANGELOG.md) · [Release notes 2.0.0](docs/RELEASE_NOTES_2.0.0.md)
+The card automatically discovers devices created by its companion [PowerWalker UPS integration](https://github.com/marcpst/powerwalker-ups-integration), supports several UPS devices, and lets you assign alternative entities manually. It is presentation-only and uses standard Home Assistant theme variables; no custom theme is required.
 
-## Install with HACS (recommended)
+[Polski README](README.pl.md) · [Changelog](CHANGELOG.md) · [Release notes 2.1.0](docs/RELEASE_NOTES_2.1.0.md) · [Companion integration](https://github.com/marcpst/powerwalker-ups-integration)
 
-This directory is a standalone HACS **Dashboard/Plugin** repository named `powerwalker-ups-card`; the intended public repository is `marcpst/powerwalker-ups-card` release `v2.0.0`.
+## Features
 
-1. HACS → **⋮ → Custom repositories** → add the plugin repository URL, category **Dashboard**.
-2. Install **PowerWalker UPS Card** `2.0.0`.
-3. HACS copies `dist/powerwalker-ups-card.js` and registers/updates its Lovelace module resource under `/hacsfiles/powerwalker-ups-card/powerwalker-ups-card.js?hacstag=…` (or offers to add it; accept if asked). The HACS tag is the cache-busting value — never edit a published JS file under the same URL.
-4. Reload the browser page / clear the dashboard cache if a dashboard was already open. No restart is normally needed for a static module.
+- Compact header with device name, connection capsule (dot and text) and separate operating mode. Firmware is available in Diagnostics, not in the header.
+- Load tile with a large percentage and a circular 24-segment gauge scaled from real load.
+- Battery tile with green animated liquid rising proportionally to state of charge. The header stays clear; at 0% no liquid is shown.
+- Runtime in `HH:MM:SS` format with hour, minute and second units under the digits.
+- Separate input/output voltage, active power, apparent power and other electrical readings.
+- Temperature tile with the current value and an SVG history line based on Home Assistant Recorder.
+- Real active warnings only; when none are active there is no “everything is OK” banner.
+- Collapsed-by-default monospace terminal-style Diagnostics containing all device and configuration fields.
+- Responsive layout for narrow cards and desktop dashboards, Polish and English UI, keyboard-accessible controls and reduced-motion support.
 
-Manual fallback: copy `dist/powerwalker-ups-card.js` to `/config/www/powerwalker-ups-card/powerwalker-ups-card.js` and add a **JavaScript module** resource `/local/powerwalker-ups-card/powerwalker-ups-card.js?v=2.0.0`. The card is **not** delivered by installing the integration repo; they are independent HACS packages.
+## Installation
+
+The card and integration are independent packages: installing one does **not** install the other. The card works best with the companion integration, but manual entity mapping also works without it.
+
+### Home Assistant Marketplace
+
+On Home Assistant versions with native **Marketplace** (confirmed in production Home Assistant 2026.12.3):
+
+1. Go to **Settings → Marketplace → Add from link**.
+2. Enter `https://github.com/marcpst/powerwalker-ups-card` and create the custom repository. Marketplace recognizes the plugin from `dist/powerwalker-ups-card.js` and `hacs.json`.
+3. Open **PowerWalker UPS Card** in Marketplace, select **Install**, and allow it to register the single module resource. Do not add a second resource for the same card.
+
+The `hacs.json` filename is the repository metadata contract still read by native Marketplace; it does **not** mean HACS is required. HACS is not supported on Home Assistant 2026.11 and newer.
+
+### Manual installation
+
+1. Copy `dist/powerwalker-ups-card.js` to `/config/www/powerwalker-ups-card/powerwalker-ups-card.js` on the Home Assistant host.
+2. Go to **Settings → Dashboards → Resources → Add resource**, enter `/local/powerwalker-ups-card/powerwalker-ups-card.js?v=2.1.0`, and select **JavaScript module**.
+3. Add the card to a dashboard and reload the page. No Home Assistant restart is normally needed for a browser module.
+
+The `?v=` value is cache busting, not proof of the installed version. Whenever a manually installed file is replaced, change the query value to a new unique string for that build. Never overwrite content while reusing the old URL: Home Assistant can serve static files with a long browser cache lifetime. Do not add duplicate resources; update the existing one. The card itself is also unique as `custom:powerwalker-ups-card`.
 
 ## Quick start
 
@@ -21,21 +46,21 @@ Manual fallback: copy `dist/powerwalker-ups-card.js` to `/config/www/powerwalker
 type: custom:powerwalker-ups-card
 ```
 
-The card discovers only entity registry entries whose `platform` is `powerwalker_ups`, groups them by own Device Registry device, and maps roles by the integration's stable `<entry_id>_<role>` unique IDs. It preserves manually renamed entity IDs and unavailable states. It never considers native `ups`, legacy `sensor.ups_*`, `binary_sensor.ups_na_baterii` or another UPS integration.
+Automatic discovery uses the Home Assistant entity and device registries. It considers only entities owned by the `powerwalker_ups` integration and groups them by that integration's own device. It does not adopt entities from Home Assistant's native `ups` integration, legacy `sensor.ups_*`, another UPS card or another vendor integration.
 
-With one device, no selection is needed. With several devices, choose the desired one in the visual editor (**UPS device**) or set `device_id`:
+With one UPS, no further configuration is needed. The visual card editor also lets you choose a device, override individual entities and hide sections. Equivalent YAML for an explicitly selected device:
 
 ```yaml
 type: custom:powerwalker-ups-card
 name: UPS rack
-device_id: 0123456789abcdef0123456789abcdef  # selected device id (or states:2 in minimal no-registry fallback)
+device_id: 0123456789abcdef0123456789abcdef
 ```
 
-Automatic mode prefers the primary/unsuffixed device; an explicitly selected device that disappears is **not** silently replaced by another UPS — the card shows its neutral setup state until the selection is corrected. If a minimal frontend object exposes no registry, canonical states plus HA `_2`, `_3` duplicate suffixes provide a deterministic fallback (`states:2`, …).
+`device_id` is the Home Assistant device registry ID of the selected UPS. If it is omitted, the card deterministically chooses the primary candidate. If an explicitly selected device disappears, the card shows its setup state instead of silently switching to another UPS.
 
-### Manual mapping and no integration
+### Manual or alternative entities
 
-Any role may be overridden with another HA entity in `entities:` or the editor. Unspecified roles still come from the selected own-integration UPS. Supplying manual entities alone works without the integration (for example a battery and temperature sensor), while unmapped roles stay unavailable. Connection status is `Connected` only when a card-owned integration device is available; manual third-party states alone never assert UPS connectivity.
+Every displayed value can be overridden in the visual editor or with `entities:`. This is useful for renamed entities or for using the card without the companion integration. Unspecified roles continue to come from the selected UPS device; a card configured with manual entities alone leaves unmapped roles unavailable.
 
 ```yaml
 type: custom:powerwalker-ups-card
@@ -54,96 +79,107 @@ sections:
   diagnostics: true
 ```
 
-Roles cover all integration outputs: `manufacturer`, `model`, `firmware`, `serial_number`, `mode`, `topology`, `battery_level`, `battery_status`, `battery_test_result`, `battery_runtime`, `battery_voltage_positive`, `battery_voltage_negative`, `temperature`, `input_frequency`, `bypass_frequency`, `bypass_voltage`, `input_phases`, `output_phases`, `input_source`, `bypass_phases`, `battery_cells`, `abm_status`, `rated_apparent_power`, `rated_active_power`, `nominal_output_voltage`, `nominal_output_frequency`, `load_segment_count`, `load_segment_supported`, the 22 `warning_*` bits, and phase families `<family>_<r|s|t>` for `input_voltage`, `output_voltage`, `output_current`, `output_real_power`, `output_apparent_power`, `output_load`. Defaults always target `sensor.powerwalker_ups_<role>` / `binary_sensor.powerwalker_ups_<role>`.
+Available entity roles are:
 
-## What the card displays
+- `manufacturer`, `model`, `firmware`, `serial_number`, `mode`, `topology`, `input_source`, `input_phases`, `output_phases`, `bypass_phases`, `battery_cells`, `abm_status`;
+- `battery_level`, `battery_status`, `battery_test_result`, `battery_runtime`, `battery_voltage_positive`, `battery_voltage_negative`, `temperature`;
+- `input_frequency`, `bypass_frequency`, `bypass_voltage`, `rated_apparent_power`, `rated_active_power`, `nominal_output_voltage`, `nominal_output_frequency`, `load_segment_count`, `load_segment_supported`;
+- per-phase readings for `r`, `s` and `t`: `input_voltage_<phase>`, `output_voltage_<phase>`, `output_current_<phase>`, `output_real_power_<phase>`, `output_apparent_power_<phase>`, `output_load_<phase>`;
+- warning bits `warning_power_failure`, `warning_low_battery`, `warning_ups_failed`, `warning_on_battery`, `warning_battery_test_in_progress`, `warning_bypass_active`, `warning_communication_lost`, `warning_going_shutdown`, `warning_overtemperature`, `warning_overload`, `warning_epo_active`, `warning_main_neutral_loss`, `warning_main_phase_error`, `warning_site_fault`, `warning_bypass_abnormal`, `warning_bypass_phase_error`, `warning_battery_open`, `warning_battery_overcharge`, `warning_overload_warning`, `warning_fan_lock`, `warning_maintain_cover_open`, `warning_charger_fault`.
 
-- **Header:** commercial title, optional user name; no firmware clutter. Own-integration connection state as a small rounded status capsule with coloured dot (`Połączono` / `Rozłączono` / unknown), independent from UPS operating mode.
-- **Main:** load tile with large value and **24 discrete segments**, battery tile with fluid height following the real SoC and two organic CSS-animated waves, runtime tile `HH:MM:SS` with `h`, `min`, `s` beneath digit groups. Battery `0%` hides liquid; missing/unavailable hides liquid; `prefers-reduced-motion` stops all motion.
-- **Electrical/battery details:** input/output voltage, active/apparent power, currents, frequencies, battery test result, battery voltages. Unavailable readings are `—`; missing is never zero.
-- **Temperature:** current value plus condensed history sparkline, colour green only for a positive battery-test result; failure uses error tone; unknown/default uses neutral muted.
-- **Warnings/alerts:** only real active warnings and errors; there is no always-green “everything is OK” banner.
-- **Diagnostics:** one collapsed native `<details>`; see below.
-- All values for normal operation come exclusively from `hass.states`. Clicking a tile sends only read-only `hass-more-info`.
+`sections` accepts booleans for `main`, `electrical`, `battery` and `diagnostics`; all default to visible. Diagnostics also holds identification/configuration and fan/charger information. The connection capsule is not inferred from manual third-party states: only a card-owned `powerwalker_ups` device can report Connected, and its real availability is respected.
 
-## Temperature history — real Home Assistant Recorder
+## Reading the tiles
 
-The single controlled communication exception is the official authenticated frontend API:
+### Connection and operating mode
+
+The header pill shows a status dot and **Connected** / **Disconnected** / unknown text based on the integration's actual availability. It is not the UPS operating mode. Mode such as “Online” or “On battery” is a separate pill. An unavailable UPS never displays Connected even when a manual entity still has an old state.
+
+### Load and battery
+
+The load tile is a large lower-left percentage with a circular gauge on the right. Its 24 discrete segments fill proportionally for 0%, 1%, 50%, 100% and intermediate readings. Percentage formatting stays readable at both extremes.
+
+The battery tile uses two animated wave layers above a lower-anchored liquid level proportional to SoC. The liquid reaches only the area below the header, so the label, icon and percentage stay readable. At 0% there is no visible fill. Unavailable readings do not fabricate a level. `prefers-reduced-motion: reduce` stops wave and decorative motion.
+
+### Runtime, temperature and other measurements
+
+Runtime uses an `HH:MM:SS` clock with units beneath the hour, minute and second groups. Input and output voltage, active and apparent power, current, frequencies and battery details are separate tiles. Unavailable measurements display an unavailable marker, never a misleading zero. The temperature tile shows the current numeric value plus a line chart behind the lower part of the tile; its colour follows the battery-test result using semantic theme colours.
+
+### Warnings
+
+Only real active warnings and communication errors add alerts. There is no success message when the list is empty. Warning chips remain tied to actual binary sensor states.
+
+## Temperature history from Recorder
+
+The line uses real Home Assistant Recorder data for the mapped temperature entity and nothing else. The only additional Home Assistant communication is the official authenticated frontend call:
 
 ```js
 hass.callWS({
   type: "history/history_during_period",
-  start_time, end_time, entity_ids: [mappedTemperatureEntity],
-  include_start_time_state: true, significant_changes_only: false,
-  minimal_response: true, no_attributes: true,
+  start_time, end_time,
+  entity_ids: [mappedTemperatureEntity],
+  include_start_time_state: true,
+  significant_changes_only: false,
+  minimal_response: true,
+  no_attributes: true,
 });
 ```
 
-No raw WebSocket, fetch/XHR/REST, credential handling, UPS/Modbus client, service call, external chart library or extra HA entities are used.
+No `fetch`, XHR, custom WebSocket, external service or chart library is used, and no entity is created. All service calls remain forbidden; clicking a tile only sends native read-only `hass-more-info`.
 
-- Fetches on component initialization for the **selected temperature entity only** (the same entity a tile click opens in HA more-info). Queries the latest **4 hours** (48 × 5 minutes).
-- Parses real Recorder compact (`s`, `lu` epoch seconds) and full (`state`, `last_changed`/`last_updated` ISO) rows. `unknown`, `unavailable`, non-numeric/NaN/Infinity rows are not plotted.
-- UTC-epoch-anchored **five-minute arithmetic mean** per bucket of valid real readings; timestamp is the mean observation time. No forward-fill, copy of current value, synthetic repetition or interpolation. At most the latest **48** aggregated samples are kept; the oldest are dropped.
-- Missing or invalid buckets break the SVG path into separate `M` subpaths rather than joining across a gap. Isolated valid samples render as dots instead of invented lines. One real sample never becomes a full-width flat line. Truly equal multiple samples may draw a real horizontal line.
-- X is time-scaled (not evenly spaced by record index). Y auto-scales to observed min/max with fixed viewBox `0 0 100 40` and `3.5` padding top/bottom; tiny real changes remain visible. Line stroke is `2px`, area is 18% tint, no transitions/animations are attached to paths.
-- Cache is per component/entity in memory. The next request is allowed only after a controlled **5-minute refresh interval**, never per render; in-flight identical requests are deduplicated. New data refreshes in place keeping DOM nodes stable. A failed API retains the last correct samples/path; no cache means a neutral hidden graph (state `empty` for no history, `error` for failure). Theme change does not re-query because entity data is unchanged.
-- Refresh/empty/error states are internal (`data-history-state`), not artificial visual status text. Recorder purge/retention or no configured history yields no graph, not fake data.
+- The query covers the latest **4 hours** and is issued once on initialization, then refreshed after a controlled five-minute interval. Identical in-flight requests are deduplicated. Theme changes do not refetch.
+- Real numeric Recorder rows are aggregated to UTC-anchored **five-minute arithmetic means**. At most the latest **48** real aggregated samples are kept in component memory; older ones are discarded. `unknown`, `unavailable`, non-numeric and non-finite readings are not plotted as numbers.
+- Recorder stores state changes, not a row every five minutes when a value stays the same. An empty bucket is therefore not treated as an outage or discontinuity: neighbouring real observations with unchanged temperature join into one continuous line. No value is invented for the empty interval.
+- Explicit invalid/unavailable records break the line into real segments; no value is interpolated across that break. Isolated real samples appear as dots instead of an invented line. A single sample never becomes a fabricated flat line.
+- X is proportional to observation time; Y auto-scales to visible values so small real changes remain readable. The stroke is 2px, the area uses an 18% tint, and there is no artificial chart animation.
+- After a successful query the history is cached in memory. A later API error keeps the last good graph. With no cached data the graph stays hidden in its neutral empty/error state. Page reload starts history from memory empty and queries Recorder again. Recorder retention/purge and `recorder:` configuration remain Home Assistant settings.
 
-## Theme integration and gradients
+## Theme and accessibility
 
-Every token is resolved live from the active HA theme through the shadow DOM. No theme-specific selectors/templates, hard-coded new gradient stops or screenshot-sampled colours are used. Public Home Assistant tokens (`--primary-text-color`, `--secondary-text-color`, `--ha-card-*`, `--success-color`, `--warning-color`, `--error-color`, typography/spacing/radius) have existing fallbacks. Halcyon tokens are optional first choices; standard HA themes work without Halcyon. Changing the theme (including Halcyon light/dark and Gradients on/off) updates computed styles in place without page reload.
+The card inherits native Home Assistant variables live through its shadow DOM. Standard surface, text, typography, radius and semantic colours are used with neutral fallbacks, including `--primary-text-color`, `--secondary-text-color`, `--ha-card-*`, `--card-background-color`, `--success-color`, `--warning-color`, `--error-color`, `--info-color`, `--primary-color` and the `--ha-font-*` family. Light and dark themes, the default HA theme and custom themes that define these standard variables work without any card-specific theme.
 
-### Runtime tile (`Czas podtrzymania`)
+Decorative colour is semantic and lightweight:
 
-- Semantic source: `--halcyon-warn` (optional alias) → `--warning-color` → `--pw-warn`; `--pw-warn` is `--halcyon-warn-text` → `--halcyon-orange` → `--warning-color` → existing fallback. Halcyon's generated YAML defines `halcyon-warn-text` and `warning-color` in light/dark blocks and documents an optional `halcyon-warn`; for example Modern dark `warning-color: #f2c35c` / `halcyon-orange: #ffb36b`, Modern light `warning-color: #c9971f` / `halcyon-orange: #d9822b`.
-- Native gradient: Halcyon has **no dedicated runtime/amber gradient token**. Its generic coloured-tile sheen is `--hx-g: linear-gradient(160deg, rgb(255 255 255 / .2), rgb(255 255 255 / 0) 50%, rgb(0 0 0 / .16))` from `halcyon-ui.css`, controlled by `--halcyon-gradients: on` and `--halcyon-gradients-pick`. The card layers `var(--hx-g, none)` first when the theme supplies it.
-- Token-built wash: `radial-gradient(140% 160% at 0% 0%, color-mix(in srgb, var(--pw-runtime-tint) 10%, transparent) 0%, transparent 58%)` over neutral theme `--halcyon-surface-2`/HA surface. This follows Halcyon's native active `ha-tile-card` radial-tint pattern but is deliberately subtle. Hover changes only the base surface, not the gradient recipe.
-- Standard HA themes receive the radial wash from HA `--warning-color`; Halcyon themes with explicit `--halcyon-gradients: off` or pick `off` get `background-image: none` (no decorative gradient), while pick `on` restores it. Variants that do not expose native sheen still receive the subtle real-token wash rather than a bespoke colour.
+- Runtime tile: a subtle radial wash made from the active theme's warning token over the neutral surface.
+- Battery-test result: positive uses a radial success-token wash; negative uses a warning-token wash (never green or a hard red alarm); unknown/idle/unavailable is a flat neutral surface.
+- Temperature graph: active `--success-color` only for positive battery test, `--error-color` for failure, muted theme colour otherwise. Area fill is tinted from the stroke.
+- No private theme selectors, screenshot-sampled colours, `--hx-*` layers or bespoke diagonal sheen are used. Themes including Halcyon can of course still style the surrounding dashboard, but the card does not read Halcyon-specific flags and does not require Halcyon, WANAS or any other card.
 
-### Battery-test result tile
+Theme changes are applied by normal CSS inheritance without rebuilding the card or reloading the page. Where a theme's secondary text is too dim on the tinted Diagnostics screen, terminal labels use an adaptive mix of the theme primary text and surface to keep measured contrast readable. `prefers-contrast: more`, `prefers-reduced-transparency: reduce` and `forced-colors: active` remove decorative washes. `prefers-reduced-motion: reduce` removes nonessential animation. Interactive controls keep native button semantics, visible focus and accessible labels.
 
-- Positive `no_failure`/`ok`: `--halcyon-green` → `--success-color` → existing `--pw-ok`; e.g. Modern dark `halcyon-green: #7ee2a8`, light `#1f9e5f`. Radial wash is the same native-pattern formula at **11%** plus optional native `--hx-g`. No green for any other result.
-- Negative `failure_or_warning`/`failure`: **warning surface**, not red/danger and not green: same warning token chain as runtime at **10%** radial wash plus optional native sheen. Unified text uses `--halcyon-strong` → primary text for contrast.
-- Unknown/idle/unavailable/missing: plain neutral `surface-2`, `background-image: none`, no tint or sheen.
-- Same explicit gradients-off/pick rules as runtime apply to both positive/negative decoration.
+## Diagnostics terminal
 
-### Temperature sparkline
+Diagnostics is one native collapsible `<details>` element, closed by default and labelled **Diagnostyka** / **Diagnostics**. Its summary has a compact monospace prompt `>_`, title, functional chevron and rounded terminal-style border. Expanded content is a readable light/dark surface derived from the active theme, not a hard-coded black terminal theme.
 
-Green only when battery test is OK: `--halcyon-green` → `--success-color` → `--state-active-color` → `--pw-ok`. Failed test: `--halcyon-red` → `--error-color` → `--pw-danger`. Neutral default/missing: `--pw-muted`. Area fill is 18% of the line colour. No check icon, no “OK” text, no chart animation.
+All **20 fields** are preserved in three groups:
 
-## Diagnostics section (complete redesign)
+1. **Device information:** commercial model, manufacturer, raw Modbus model, firmware, serial number, topology.
+2. **Nominal parameters and configuration:** rated apparent power, rated active power, nominal output voltage, nominal output frequency, input/output/bypass phases, battery cells, load segment count, load-segmentation support.
+3. **Raw data and technical information:** input source, ABM status, fan status, charger status.
 
-The prior problem was structural, not just the heading: every diagnostic used `.pw-tile-meta` with bare 16px icons, dense type (12/14px), 58px minimum height, 8px grid gaps and no shared component pattern, while the rest of the card used Halcyon/WANAS circular wells and full tile typography.
+Each row shows an uppercase muted key and a readable value. Unavailable, missing and unknown values have explicit localized text instead of looking like a measurement. The terminal has no tile grid, rounded statistic cards or decorative parameter icons. On narrow cards keys stack above values; above the narrow threshold they use two columns; long values wrap without horizontal overflow.
 
-The entire section now uses the shared tile/icon-well system:
-
-- Summary is a roomy surface tile (`min-height: 64px`, 10–12px scaled padding, 11px gap, tile radius, no border) with the `information-outline` glyph inside the same **40px circular `pw-icon-well`** as other status tiles, a readable title and a 28px circular chevron well that rotates when open. Native `<details>` remains collapsed by default.
-- Expanded body uses the same two-column borderless tile grid as electrical/battery measurements (one column below 230px container). Three hierarchy labels organise **all 20 fields** without extra nested panels or arbitrary separators: device information (commercial model + manufacturer, raw model diagnostic, firmware, serial, topology), nominal/configuration (apparent/active rated power, nominal output V/Hz, input/output/bypass phases, battery cells, load segment count/supported), technical (input source, ABM, fan, charger).
-- Every metric tile has a 40px circular well, 18px MDI glyph, theme surface/radius/shadow, minimum 84px height, shared label/value hierarchy, no border. Unavailable values remain muted `—` with proven contrast; values wrap without horizontal overflow. Every previous role and static value is retained; mapping/logic and entity click behavior are unchanged.
-
-## Responsive, accessibility and safety
-
-- Container-query layout keeps two load/battery columns where width permits and collapses to one at very narrow widths; tabs/pills/values do not overflow. Tested widths: 240, 320, 390, 768, 1024, 1366 CSS px.
-- Visible focus outlines, `aria-label`s on interactive tiles, `aria-hidden` decorative graph/waves, semantic buttons and native disclosure.
-- `prefers-reduced-motion: reduce` disables wave swell/drift and transitions.
-- Runtime has no dependencies, telemetry, network fetch, writes, entities or services. Only official `hass.callWS` for temperature history and `hass-more-info` on click.
+The 17 entity-backed parameters remain native `<button>` controls. Clicking one sends `hass-more-info` for its existing entity, including when the entity is currently unavailable. A missing entity is disabled. The three static values (commercial model, fan, charger) are non-interactive rows; they do not emit events. Expand/collapse works with pointer and keyboard through the native summary. No diagnostic row calls a service or writes to Modbus.
 
 ## Development and tests
 
-Requires Node.js 22+ for the dependency-free DOM harness. Browser tests additionally require local Firefox; they use Marionette with JSON DOM/computed-style metrics and **never use screenshots**.
+Requires Node.js 22 or newer for the dependency-free Node harness. The optional browser suite requires Firefox ESR or newer. Browser tests use headless Firefox over loopback and emit DOM/computed-style metrics only; they never generate screenshots and never connect to a UPS or production Home Assistant.
 
 ```bash
-npm run syntax       # node --check dist JS + test harness
-npm run validate     # HACS plugin layout/metadata/read-only boundary
-npm test             # Node DOM + async lifecycle + discovery/editor checks
+npm run syntax       # syntax check runtime and Node harness
+npm run validate     # Marketplace package layout, version, docs, read-only boundary
+npm test             # Node DOM/lifecycle/discovery/history/diagnostics checks
+POWERWALKER_FIREFOX=/path/to/firefox python3 -m unittest tests.test_powerwalker_ups_card_browser
 ```
 
-Repository CI (`.github/workflows/validate.yml`) runs syntax/metadata/tests on every push/PR. The maintained project test suite also exercises Firefox against mock themes/states and fake official Recorder responses; it is not a real HA frontend or physical-UPS test.
+CI runs syntax, package validation, Node tests and the real Firefox computed-style suite. The Firefox job downloads Mozilla Firefox ESR because recent Ubuntu runners no longer provide the `firefox-esr` apt package. CI checks repository packaging and behavior; it does not publish a release.
 
-## Compatibility, updates and limitations
+The browser harness covers captured real device states, native-like and custom theme token profiles, live theme switches without reload, six card widths, Recorder sparse/invalid/history lifecycle responses, battery-test semantic tones, reduced motion, dynamic state changes and all Diagnostics rows and interactions. It is a controlled Home Assistant frontend mock, not a live production frontend or physical phone test. Production Home Assistant and UPS hardware remain outside this local suite.
 
-- Integration companion: `powerwalker_ups` 2.0.0 (same product release). Card can also work entirely via manual entities. Does not depend on WANAS/Halcyon/other cards.
-- HACS updates the JS file under a new `hacstag`; keep the existing resource entry and let HACS update it, don't create duplicates.
-- Remove via HACS/delete resource and remove card configs if desired; no entities or backend data are created.
-- Tested against captured real device states, captured theme token profiles including HA light/dark and Halcyon Modern/Tactile/Glass/Condensed/Minimal/Night, and browser mock Recorder responses. Not tested on a physical phone or live production frontend by this release preparation; no actual production deployment occurred. Recorder data availability/retention remains a Home Assistant setting.
-- MIT license — see [LICENSE](LICENSE).
+## Updates, removal and limitations
+
+- Install updates through Marketplace and follow its cache-busted module resource. For manual updates replace the JS file, change the resource query string and update the existing resource; never create a duplicate. A hard browser reload may be needed after changing the resource URL.
+- To remove the card, delete its dashboard configuration and its single module resource, then uninstall it from Marketplace or delete the copied JS file. No Home Assistant entities, services, backend storage or Recorder data are created or removed by the card.
+- Companion integration recommended for automatic discovery and genuine connection state. `powerwalker_ups >=2.0.0` is the compatible entity contract; 2.0.0 was installed in production while 2.1.0 is a local candidate not published by this preparation. Manual mapping can display other entities but cannot claim that device is connected.
+- The card requires a modern browser with Custom Elements, Shadow DOM, container queries, CSS `color-mix()` and SVG. Very old browsers may lack these features.
+- The card has no runtime npm dependencies, build step, telemetry, external requests or cloud connection. Only official Home Assistant frontend APIs described above are used. MIT license — see [LICENSE](LICENSE).

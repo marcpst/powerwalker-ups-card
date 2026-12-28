@@ -7,7 +7,7 @@
 "use strict";
 
 const CARD_TYPE = "powerwalker-ups-card";
-const CARD_VERSION = "2.0.0";
+const CARD_VERSION = "2.1.0";
 const UNKNOWN_VALUE = "—";
 const OFFICIAL_MODEL = "PowerWalker VFI 1500 ICT IoT";
 const COMMERCIAL_MODEL_NAMES = Object.freeze({ "RT 1.5K": OFFICIAL_MODEL });
@@ -343,6 +343,10 @@ const STRINGS = {
   "diag.group_device": { pl: "Informacje o urządzeniu", en: "Device information" },
   "diag.group_nominal": { pl: "Parametry nominalne i konfiguracja", en: "Nominal parameters and configuration" },
   "diag.group_technical": { pl: "Surowe dane i informacje techniczne", en: "Raw data and technical information" },
+  "diag.report_label": { pl: "Raport diagnostyczny UPS", en: "UPS diagnostic report" },
+  "diag.value_unavailable": { pl: "niedostępne", en: "unavailable" },
+  "diag.value_missing": { pl: "brak encji", en: "entity missing" },
+  "diag.value_unknown": { pl: "brak danych", en: "no data" },
   "status.desc_line": { pl: "Zasilanie z sieci energetycznej", en: "Powered from utility mains" },
   "status.desc_battery": { pl: "Zasilanie z akumulatora", en: "Powered from battery" },
   "status.desc_bypass": { pl: "Obciążenie zasilane przez bypass", en: "Load powered through bypass" },
@@ -902,8 +906,14 @@ function parseTemperatureHistory(response, entityId, startMs, endMs) {
 
 /**
  * Aggregate real Recorder rows into UTC-anchored five-minute arithmetic means.
- * Invalid rows create gaps; missing buckets create gaps; no values are copied
- * forward, interpolated or synthesised. At most the latest 48 samples remain.
+ *
+ * Recorder stores Home Assistant state changes, not one row per poll. An empty
+ * bucket between valid rows therefore means the recorded state persisted; it is
+ * not a missing measurement and must not split the line. Explicit invalid rows
+ * (unavailable, unknown, non-numeric) are real uncertainty markers: an invalid
+ * bucket or an invalid-only stretch between valid buckets creates a gap. No
+ * values are copied forward, interpolated or synthesised. The newest 48 valid
+ * bucket means are retained.
  */
 function aggregateTemperatureHistory(records, options = {}) {
   const limit = Number.isFinite(options.limit) && options.limit > 0 ? Math.floor(options.limit) : TEMP_HISTORY_LIMIT;
@@ -922,15 +932,20 @@ function aggregateTemperatureHistory(records, options = {}) {
     }
   }
   const samples = [];
+  let invalidPending = false;
   for (const [bucket, entry] of Array.from(buckets.entries()).sort((a, b) => a[0] - b[0])) {
-    if (entry.count === 0) continue;
+    if (entry.count === 0) {
+      if (entry.invalid) invalidPending = true;
+      continue;
+    }
     samples.push({
       bucket,
       value: entry.sum / entry.count,
       timestamp: entry.timestampSum / entry.count,
-      gapBefore: entry.invalid,
+      gapBefore: invalidPending || entry.invalid,
       gapAfter: entry.invalid,
     });
+    invalidPending = false;
   }
   return samples.slice(-limit);
 }
@@ -938,12 +953,12 @@ function aggregateTemperatureHistory(records, options = {}) {
 /**
  * Time-scaled SVG paths for aggregated samples. X follows actual observation
  * timestamps; Y auto-scales to the observed min/max with 3.5 units padding in
- * the 100x40 viewBox, making small real changes visible. Discontinuities start
- * a new subpath instead of connecting across missing data.
+ * the 100x40 viewBox. Spacing between valid Recorder events stays connected;
+ * only explicit uncertainty flags start a new subpath.
  */
 function buildTemperatureSparkline(samples) {
   const fmt = (value) => String(Math.round(value * 100) / 100);
-  const points = (Array.isArray(samples) ? samples : [])
+  const sorted = (Array.isArray(samples) ? samples : [])
     .map((sample, index) => {
       if (typeof sample === "number") return { value: sample, timestamp: index * TEMP_BUCKET_MS };
       if (!sample || typeof sample !== "object") return null;
@@ -960,8 +975,23 @@ function buildTemperatureSparkline(samples) {
     })
     .filter(Boolean)
     .sort((left, right) => left.timestamp - right.timestamp);
-  if (points.length === 0) {
+  if (sorted.length === 0) {
     return { line: "", area: "", dots: [], points: 0, segments: 0, flat: false, min: null, max: null };
+  }
+  // Identical timestamps describe one instant: merge them instead of drawing a
+  // zero-width vertical stroke or dividing by a zero time span.
+  const points = [];
+  for (const point of sorted) {
+    const previous = points[points.length - 1];
+    if (previous && point.timestamp === previous.timestamp) {
+      const previousCount = previous.count;
+      previous.value = (previous.value * previousCount + point.value) / (previousCount + 1);
+      previous.count += 1;
+      previous.gapBefore = previous.gapBefore || point.gapBefore;
+      previous.gapAfter = previous.gapAfter || point.gapAfter;
+      continue;
+    }
+    points.push({ ...point, count: 1 });
   }
   const min = Math.min(...points.map((point) => point.value));
   const max = Math.max(...points.map((point) => point.value));
@@ -995,9 +1025,7 @@ function buildTemperatureSparkline(samples) {
   for (let index = 0; index < coords.length; index += 1) {
     const point = coords[index];
     const previous = index > 0 ? coords[index - 1] : null;
-    const discontinuous = Boolean(previous) && (
-      point.gapBefore || previous.gapAfter || point.bucket - previous.bucket > 1 || point.bucket <= previous.bucket
-    );
+    const discontinuous = Boolean(previous) && (point.gapBefore || previous.gapAfter);
     if (discontinuous && current.length) {
       segments.push(current);
       current = [];
@@ -1490,18 +1518,19 @@ function computeViewModel(hass, config, lang) {
 const STYLES = `
 :host {
   display: block;
-  /* Public Home Assistant + optional Halcyon tokens, resolved at runtime from the active theme. */
+  /* Standard Home Assistant theme tokens only; every token has a neutral fallback. */
   --pw-font: var(--ha-font-family-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
   --pw-font-heading: var(--ha-font-family-heading, var(--ha-font-family-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif));
-  --pw-font-display: var(--halcyon-font-display, var(--ha-font-family-heading, var(--pw-font-heading)));
-  --pw-font-number: var(--halcyon-number-font, var(--halcyon-num-font, var(--pw-font-display)));
-  --pw-font-label: var(--halcyon-label-font, var(--pw-font));
-  --pw-fw-body: var(--ha-font-weight-normal, var(--ha-font-weight-body, 400));
+  --pw-font-display: var(--ha-font-family-heading, var(--ha-font-family-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif));
+  --pw-font-number: var(--ha-font-family-heading, var(--ha-font-family-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif));
+  --pw-font-label: var(--ha-font-family-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  --pw-font-code: var(--ha-font-family-code, ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace);
+  --pw-fw-body: var(--ha-font-weight-normal, 400);
   --pw-fw-medium: var(--ha-font-weight-medium, 500);
-  --pw-fw-semibold: var(--ha-font-weight-semibold, var(--ha-font-weight-bold, 600));
-  --pw-fw-bold: var(--ha-font-weight-bold, 620);
-  --pw-number-weight: var(--halcyon-number-weight, var(--halcyon-num-weight, var(--pw-fw-bold)));
-  --pw-weight-shift: var(--halcyon-weight-shift, 0);
+  --pw-fw-semibold: 600;
+  --pw-fw-bold: var(--ha-font-weight-bold, 700);
+  --pw-number-weight: var(--pw-fw-bold);
+  --pw-weight-shift: 0;
   --pw-lh-condensed: var(--ha-line-height-condensed, 1.2);
   --pw-lh-normal: var(--ha-line-height-normal, 1.5);
   --pw-fs-xs: var(--ha-font-size-xs, 10px);
@@ -1510,39 +1539,39 @@ const STYLES = `
   --pw-fs-l: var(--ha-font-size-l, 16px);
   --pw-fs-xl: var(--ha-font-size-xl, 20px);
   --pw-fs-4xl: var(--ha-font-size-4xl, 32px);
-  --pw-round: var(--halcyon-round, 1);
-  --pw-display-spacing: var(--halcyon-display-spacing, -0.02em);
-  --pw-num-spacing: var(--halcyon-num-spacing, -0.02em);
-  --pw-label-spacing: var(--halcyon-label-spacing, 0.05em);
-  --pw-card-bg: var(--ha-card-background, var(--card-background-color, #ffffff));
-  --pw-card-border: var(--ha-card-border-color, var(--halcyon-line, var(--divider-color, rgba(15, 23, 42, 0.14))));
-  --pw-card-border-width: var(--ha-card-border-width, var(--halcyon-line-width, 1px));
-  --pw-shadow: var(--ha-card-box-shadow, var(--halcyon-card-shadow, none));
-  --pw-surface: var(--halcyon-surface, var(--ha-card-background, var(--card-background-color, #ffffff)));
-  --pw-surface-2: var(--halcyon-surface-2, color-mix(in srgb, var(--primary-text-color, #1b1f24) 6%, var(--ha-card-background, var(--card-background-color, #ffffff))));
-  --pw-surface-3: var(--halcyon-surface-3, color-mix(in srgb, var(--primary-text-color, #1b1f24) 12%, var(--ha-card-background, var(--card-background-color, #ffffff))));
-  --pw-text: var(--halcyon-text, var(--primary-text-color, #1b1f24));
-  --pw-text-strong: var(--halcyon-strong, var(--pw-text));
-  --pw-text-2: var(--halcyon-text-2, var(--primary-text-color, var(--secondary-text-color, #363d4b)));
-  --pw-muted: var(--halcyon-muted, var(--secondary-text-color, #4b5563));
-  --pw-line: var(--halcyon-line, var(--ha-card-border-color, var(--divider-color, rgba(15, 23, 42, 0.14))));
-  --pw-line-width: var(--halcyon-line-width, var(--ha-card-border-width, 1px));
-  --pw-card-radius: var(--ha-card-border-radius, 22px);
-  --pw-panel-radius: calc(var(--ha-card-border-radius, 22px) * 0.82);
+  --pw-round: 1;
+  --pw-display-spacing: -0.02em;
+  --pw-num-spacing: -0.02em;
+  --pw-label-spacing: 0.05em;
+  --pw-surface: var(--ha-card-background, var(--card-background-color, #ffffff));
+  --pw-card-bg: var(--pw-surface);
+  --pw-card-border: var(--ha-card-border-color, var(--divider-color, rgba(0, 0, 0, 0.12)));
+  --pw-card-border-width: var(--ha-card-border-width, 1px);
+  --pw-shadow: var(--ha-card-box-shadow, none);
+  --pw-text: var(--primary-text-color, #212121);
+  --pw-text-strong: var(--pw-text);
+  --pw-text-2: var(--pw-text);
+  --pw-muted: var(--secondary-text-color, color-mix(in srgb, var(--pw-text) 70%, var(--pw-surface)));
+  --pw-surface-2: color-mix(in srgb, var(--pw-text) 6%, var(--pw-surface));
+  --pw-surface-3: color-mix(in srgb, var(--pw-text) 12%, var(--pw-surface));
+  --pw-line: var(--ha-card-border-color, var(--divider-color, rgba(0, 0, 0, 0.12)));
+  --pw-line-width: var(--ha-card-border-width, 1px);
+  --pw-card-radius: var(--ha-card-border-radius, 12px);
+  --pw-panel-radius: calc(var(--pw-card-radius) * 0.82);
   --pw-tile-radius: var(--pw-panel-radius);
-  --pw-radius-sm: calc(var(--ha-card-border-radius, 22px) * 0.55);
-  --pw-pill: var(--halcyon-pill, 999px);
-  --pw-circle: var(--halcyon-circle, 50%);
-  --pw-pad: var(--halcyon-pad, 1);
-  --pw-gap: var(--halcyon-gap, 1);
-  --pw-accent: var(--halcyon-accent, var(--primary-color, var(--accent-color, #3b6fd8)));
-  --pw-on-accent: var(--halcyon-ink, var(--text-primary-color, #ffffff));
-  --pw-ok: var(--halcyon-green, var(--success-color, #1b7f4b));
-  --pw-warn: var(--halcyon-warn-text, var(--halcyon-orange, var(--warning-color, #8a5a00)));
-  --pw-danger: var(--halcyon-red, var(--error-color, #b3261e));
-  --pw-info: var(--halcyon-cyan, var(--info-color, #0b6bcb));
-  --pw-track: var(--halcyon-surface-3, color-mix(in srgb, var(--primary-text-color, #1b1f24) 16%, var(--ha-card-background, var(--card-background-color, #ffffff))));
-  --pw-tile-shadow: var(--halcyon-tile-shadow, none);
+  --pw-radius-sm: calc(var(--pw-card-radius) * 0.55);
+  --pw-pill: 999px;
+  --pw-circle: 50%;
+  --pw-pad: 1;
+  --pw-gap: 1;
+  --pw-accent: var(--primary-color, var(--accent-color, #009ac7));
+  --pw-on-accent: var(--text-primary-color, #ffffff);
+  --pw-ok: color-mix(in srgb, var(--success-color, #43a047) 72%, var(--primary-text-color, #212121));
+  --pw-warn: color-mix(in srgb, var(--warning-color, #ffa600) 70%, var(--primary-text-color, #212121));
+  --pw-danger: color-mix(in srgb, var(--error-color, #db4437) 72%, var(--primary-text-color, #212121));
+  --pw-info: color-mix(in srgb, var(--info-color, #039be5) 72%, var(--primary-text-color, #212121));
+  --pw-track: color-mix(in srgb, var(--pw-text) 16%, var(--pw-surface));
+  --pw-tile-shadow: none;
   color: var(--pw-text);
   font-family: var(--pw-font);
   font-size: var(--pw-fs-m);
@@ -2034,9 +2063,8 @@ ha-card.pw-card {
 
 /* Runtime: HH:MM:SS with centered unit labels under each pair of digits */
 .pw-runtime-tile {
-  /* Halcyon warning-color/halcyon-warn; HA warning-color fallback. Theme sheen + a subtle radial tint following native active ha-tile. */
-  --pw-runtime-tint: var(--halcyon-warn, var(--warning-color, var(--pw-warn)));
-  --pw-runtime-wash: radial-gradient(140% 160% at 0% 0%, color-mix(in srgb, var(--pw-runtime-tint) 10%, transparent) 0%, transparent 58%);
+  --pw-runtime-tint: var(--warning-color, #ffa600);
+  --pw-runtime-wash: radial-gradient(140% 160% at 0% 0%, color-mix(in srgb, var(--pw-runtime-tint) 12%, transparent) 0%, transparent 58%);
   grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
@@ -2046,12 +2074,14 @@ ha-card.pw-card {
   min-height: 96px;
   padding: calc(11px * var(--pw-pad)) calc(13px * var(--pw-pad));
   background-color: var(--pw-surface-2);
-  background-image: var(--hx-g, none), var(--pw-runtime-wash);
+  background-image: var(--pw-runtime-wash);
 }
+.pw-runtime-tile[data-state="unavailable"] { background-image: none; }
 .pw-runtime-tile:hover:not(:disabled) {
   background-color: var(--pw-surface-3);
-  background-image: var(--hx-g, none), var(--pw-runtime-wash);
+  background-image: var(--pw-runtime-wash);
 }
+.pw-runtime-tile[data-state="unavailable"]:hover:not(:disabled) { background-image: none; }
 .pw-runtime-tile .pw-tile-head,
 .pw-runtime-tile .pw-runtime-label,
 .pw-runtime-tile .pw-runtime-sep,
@@ -2133,7 +2163,7 @@ ha-card.pw-card {
 }
 .pw-metric-tile .pw-tile-head { color: var(--pw-muted); }
 .pw-measure-tile .pw-tile-head { gap: 10px; }
-/* Halcyon / WANAS status-tile icon well: 40px circle on halcyon-surface, 18px icon in halcyon-text-2. */
+/* Theme-neutral icon well derived from native Home Assistant text and surface tokens. */
 .pw-icon-well {
   display: inline-flex;
   align-items: center;
@@ -2143,9 +2173,9 @@ ha-card.pw-card {
   height: 40px;
   aspect-ratio: 1 / 1;
   overflow: hidden;
-  border-radius: var(--halcyon-circle, 50%);
-  background: var(--halcyon-surface, color-mix(in srgb, var(--halcyon-text, var(--primary-text-color)) 8%, transparent));
-  color: var(--halcyon-text-2, var(--secondary-text-color, var(--pw-muted)));
+  border-radius: var(--pw-circle);
+  background: color-mix(in srgb, var(--pw-text) 8%, transparent);
+  color: var(--pw-muted);
   line-height: 0;
 }
 .pw-icon-well .pw-icon { width: 18px; height: 18px; --mdc-icon-size: 18px; color: inherit; }
@@ -2194,21 +2224,23 @@ ha-card.pw-card {
   overflow-wrap: anywhere;
 }
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"] {
-  /* Positive: real Halcyon green token, HA success-color on other themes. */
-  --pw-test-wash: radial-gradient(140% 160% at 0% 0%, color-mix(in srgb, var(--halcyon-green, var(--success-color, var(--pw-ok))) 11%, transparent) 0%, transparent 58%);
+  --pw-test-wash: radial-gradient(140% 160% at 0% 0%, color-mix(in srgb, var(--success-color, #43a047) 12%, transparent) 0%, transparent 58%);
   background-color: var(--pw-surface-2);
-  background-image: var(--hx-g, none), var(--pw-test-wash);
+  background-image: var(--pw-test-wash);
 }
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] {
-  /* Negative test result is a warning state, not an error-red/green status tile. */
-  --pw-test-wash: radial-gradient(140% 160% at 0% 0%, color-mix(in srgb, var(--halcyon-warn, var(--warning-color, var(--pw-warn))) 10%, transparent) 0%, transparent 58%);
+  --pw-test-wash: radial-gradient(140% 160% at 0% 0%, color-mix(in srgb, var(--warning-color, #ffa600) 11%, transparent) 0%, transparent 58%);
   background-color: var(--pw-surface-2);
-  background-image: var(--hx-g, none), var(--pw-test-wash);
+  background-image: var(--pw-test-wash);
+}
+.pw-battery-details-grid .pw-test-result-tile[data-test-tone="neutral"] {
+  background-color: var(--pw-surface-2);
+  background-image: none;
 }
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"]:hover:not(:disabled),
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"]:hover:not(:disabled) {
   background-color: var(--pw-surface-3);
-  background-image: var(--hx-g, none), var(--pw-test-wash);
+  background-image: var(--pw-test-wash);
 }
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"] .pw-tile-head,
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"] .pw-test-date,
@@ -2217,23 +2249,16 @@ ha-card.pw-card {
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] .pw-test-date,
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] .pw-metric-reading { color: var(--pw-text-strong); }
 
-/* Optional decorative washes follow Halcyon's effective gradient setting.
-   Native --hx-g is present only when the theme/user has gradients enabled;
-   plain Home Assistant never defines Halcyon flags and keeps the token wash. */
-@container style(--halcyon-gradients: off) {
+/* Decorative washes are removed for users who ask for more contrast or reduced transparency. */
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   .pw-runtime-tile,
   .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"],
   .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] { background-image: none !important; }
 }
-@container style(--halcyon-gradients-pick: off) {
+@media (forced-colors: active) {
   .pw-runtime-tile,
   .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"],
   .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] { background-image: none !important; }
-}
-@container style(--halcyon-gradients-pick: on) {
-  .pw-runtime-tile { background-image: var(--hx-g, none), var(--pw-runtime-wash) !important; }
-  .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"],
-  .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] { background-image: var(--hx-g, none), var(--pw-test-wash) !important; }
 }
 
 /* Temperature tile — WANAS Adaptive ΔT pattern: bubble header, dominant value, accent chart behind lower area */
@@ -2247,8 +2272,8 @@ ha-card.pw-card {
   padding-bottom: 28px;
   overflow: hidden;
 }
-.pw-temp-tile[data-chart-tone="ok"] { --pw-temp-graph-color: var(--halcyon-green, var(--success-color, var(--state-active-color, var(--pw-ok)))); }
-.pw-temp-tile[data-chart-tone="danger"] { --pw-temp-graph-color: var(--halcyon-red, var(--error-color, var(--pw-danger))); }
+.pw-temp-tile[data-chart-tone="ok"] { --pw-temp-graph-color: var(--success-color, var(--pw-ok)); }
+.pw-temp-tile[data-chart-tone="danger"] { --pw-temp-graph-color: var(--error-color, var(--pw-danger)); }
 .pw-temp-point { fill: none; stroke: var(--pw-temp-graph-color); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .pw-temp-tile > *:not(.pw-temp-graph) { position: relative; z-index: 1; }
 .pw-temp-tile .pw-tile-head {
@@ -2272,7 +2297,7 @@ ha-card.pw-card {
   height: 34px;
   border-radius: var(--pw-circle);
   color: var(--pw-accent);
-  background: var(--halcyon-surface, color-mix(in srgb, var(--pw-text) 8%, transparent));
+  background: color-mix(in srgb, var(--pw-text) 8%, transparent);
 }
 .pw-delta-bubble .pw-icon { width: 18px; height: 18px; --mdc-icon-size: 18px; color: inherit; }
 .pw-temp-tile .pw-tile-name {
@@ -2395,30 +2420,45 @@ ha-card.pw-card {
 .pw-elec-cell:disabled { cursor: default; }
 .pw-elec-cell[data-state="unavailable"] { color: var(--pw-muted); }
 
-/* Diagnostics: the whole disclosure uses the same Halcyon tile system as the rest of the card. */
-.pw-diagnostics { min-width: 0; }
+/* Diagnostics: compact monospace report with a native disclosure header. */
+.pw-diagnostics {
+  --pw-terminal-bg: color-mix(in srgb, var(--pw-text) 5%, var(--pw-surface));
+  /* Keep terminal labels legible on the tinted screen even when a theme's secondary text is too dim. */
+  --pw-terminal-muted: color-mix(in srgb, var(--pw-text) 68%, var(--pw-surface));
+  --pw-terminal-border: color-mix(in srgb, var(--pw-text) 17%, transparent);
+  --pw-terminal-rule: color-mix(in srgb, var(--pw-text) 11%, transparent);
+  --pw-terminal-hover: color-mix(in srgb, var(--pw-text) 7%, transparent);
+  min-width: 0;
+}
 .pw-diag-summary {
   display: flex;
   align-items: center;
-  gap: calc(11px * var(--pw-gap));
-  min-height: 64px;
-  padding: calc(10px * var(--pw-pad)) calc(12px * var(--pw-pad));
+  gap: 10px;
+  min-height: 56px;
+  padding: calc(10px * var(--pw-pad)) calc(14px * var(--pw-pad));
+  border: var(--pw-line-width) solid var(--pw-terminal-border);
   border-radius: var(--pw-tile-radius);
-  background: var(--pw-surface-2);
+  background: var(--pw-terminal-bg);
   color: var(--pw-text);
-  font-family: var(--pw-font);
-  font-size: var(--pw-fs-l);
-  font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift));
+  font-family: var(--pw-font-code);
+  font-size: var(--pw-fs-m);
+  font-weight: var(--pw-fw-medium);
   line-height: var(--pw-lh-condensed);
   list-style: none;
   cursor: pointer;
-  transition: background-color 0.25s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 .pw-diag-summary:hover { background: var(--pw-surface-3); }
 .pw-diag-summary::-webkit-details-marker { display: none; }
-.pw-diag-summary .pw-diag-well { background: var(--halcyon-surface, color-mix(in srgb, var(--pw-text) 8%, transparent)); color: var(--halcyon-text-2, var(--pw-text)); }
-.pw-diag-summary-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .pw-diag-summary:focus-visible { outline: 2px solid var(--pw-accent); outline-offset: 2px; }
+.pw-terminal-prompt {
+  flex: none;
+  color: var(--pw-accent);
+  font-family: var(--pw-font-code);
+  font-weight: var(--pw-fw-bold);
+  letter-spacing: -0.04em;
+}
+.pw-diag-summary-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .pw-summary-chevron {
   display: inline-flex;
   align-items: center;
@@ -2429,33 +2469,86 @@ ha-card.pw-card {
   margin-left: auto;
   border-radius: var(--pw-circle);
   background: var(--pw-surface);
-  color: var(--pw-muted);
-  transition: transform 0.2s ease;
+  color: var(--pw-terminal-muted);
 }
+.pw-summary-chevron .pw-icon { width: 18px; height: 18px; --mdc-icon-size: 18px; }
+.pw-diagnostics[open] > .pw-diag-summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .pw-diagnostics[open] > .pw-diag-summary .pw-summary-chevron { transform: rotate(180deg); }
-.pw-diagnostics-body { padding-top: calc(10px * var(--pw-gap)); min-width: 0; }
-.pw-diag-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: calc(10px * var(--pw-gap));
-  align-items: stretch;
+.pw-diagnostics-body { min-width: 0; }
+.pw-terminal {
   min-width: 0;
-}
-.pw-diag-group-title {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 2px 0;
-  color: var(--pw-muted);
-  font-family: var(--pw-font-label);
+  padding: calc(13px * var(--pw-pad)) calc(10px * var(--pw-pad)) calc(11px * var(--pw-pad));
+  border: var(--pw-line-width) solid var(--pw-terminal-border);
+  border-top: 0;
+  border-radius: 0 0 var(--pw-tile-radius) var(--pw-tile-radius);
+  background: var(--pw-terminal-bg);
+  color: var(--pw-text);
+  font-family: var(--pw-font-code);
   font-size: var(--pw-fs-s);
-  font-weight: calc(var(--pw-fw-semibold) + var(--pw-weight-shift));
-  line-height: var(--pw-lh-condensed);
-  letter-spacing: var(--pw-label-spacing);
+  line-height: 1.45;
+  overflow: hidden;
 }
-.pw-diag-group-title:first-child { margin-top: 0; }
-.pw-diag-tile { min-width: 0; }
+.pw-terminal-group { min-width: 0; }
+.pw-terminal-group + .pw-terminal-group {
+  margin-top: calc(11px * var(--pw-gap));
+  padding-top: calc(10px * var(--pw-gap));
+  border-top: 1px solid var(--pw-terminal-rule);
+}
+.pw-terminal-section-title {
+  margin: 0 0 5px;
+  padding: 0 calc(6px * var(--pw-pad));
+  color: var(--pw-terminal-muted);
+  font-family: inherit;
+  font-size: var(--pw-fs-xs);
+  font-weight: var(--pw-fw-bold);
+  line-height: var(--pw-lh-condensed);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.pw-terminal-rows { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.pw-terminal-row {
+  display: grid;
+  grid-template-columns: minmax(112px, 43%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: calc(4px * var(--pw-pad)) calc(6px * var(--pw-pad));
+  border: 0;
+  border-radius: var(--pw-radius-sm);
+  background: transparent;
+  color: var(--pw-text);
+  font: inherit;
+  line-height: inherit;
+  text-align: left;
+}
+.pw-terminal-key {
+  min-width: 0;
+  color: var(--pw-terminal-muted);
+  font-size: var(--pw-fs-xs);
+  font-weight: var(--pw-fw-medium);
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.pw-terminal-value {
+  min-width: 0;
+  color: var(--pw-text-strong);
+  font-size: var(--pw-fs-s);
+  font-weight: var(--pw-fw-medium);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.pw-terminal-row-interactive { min-height: 32px; cursor: pointer; transition: background-color 0.16s ease; }
+.pw-terminal-row-interactive:hover:not(:disabled) { background: var(--pw-terminal-hover); }
+.pw-terminal-row-interactive:active:not(:disabled) { background: var(--pw-terminal-rule); }
+.pw-terminal-row-interactive:disabled { cursor: default; }
+.pw-terminal-row[data-state="unavailable"] .pw-terminal-value,
+.pw-terminal-row[data-state="unknown"] .pw-terminal-value,
+.pw-terminal-row[data-state="missing"] .pw-terminal-value { color: var(--pw-terminal-muted); font-weight: var(--pw-fw-body); }
+.pw-terminal-row[data-tone="danger"] .pw-terminal-value { color: var(--pw-danger); font-weight: var(--pw-fw-semibold); }
 
 /* Empty state: readable when no own entities are configured */
 .pw-state {
@@ -2505,13 +2598,18 @@ summary:focus-visible {
   }
 }
 
+/* Terminal rows stack key over value on phone-sized cards, keeping long labels readable. */
+@container (max-width: 360px) {
+  .pw-terminal-row { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+  .pw-terminal-key { line-height: 1.3; }
+}
+
 /* Responsive fallback for very narrow containers; 320 px still keeps the two-column grid */
 @container (max-width: 230px) {
   .pw-visual-grid,
   .pw-primary-grid,
   .pw-secondary-grid,
-  .pw-battery-details-grid,
-  .pw-diag-grid { grid-template-columns: minmax(0, 1fr); }
+  .pw-battery-details-grid { grid-template-columns: minmax(0, 1fr); }
   .pw-runtime-tile,
   .pw-temp-tile { grid-column: auto; }
   .pw-load-tile,
@@ -2838,16 +2936,15 @@ class PowerWalkerUpsCard extends HTMLElement {
     return 22;
   }
 
-  _registerRoleNode(role, button, valueEl, manualText = false, unitEl = null) {
+  _registerRoleNode(role, button, valueEl, manualText = false, unitEl = null, diagnostic = false) {
     const key = `role-${++this._roleNodeSeq}`;
-    this._roleNodes.push({ key, role, button, valueEl, manualText, unitEl });
+    this._roleNodes.push({ key, role, button, valueEl, manualText, unitEl, diagnostic });
   }
 
   _makeRoleTile(role, icon, opts = {}) {
-    const meta = Boolean(opts.meta);
     const wide = Boolean(opts.wide);
     const testResult = Boolean(opts.testResult);
-    const className = `pw-tile pw-metric-tile${meta ? " pw-diag-tile" : " pw-measure-tile"}${wide ? " pw-tile-wide" : ""}${testResult ? " pw-test-result-tile" : ""}`;
+    const className = `pw-tile pw-metric-tile${wide ? " pw-tile-wide" : ""}${testResult ? " pw-test-result-tile" : ""}`;
     const button = createElement("button", className);
     button.setAttribute("type", "button");
     button.setAttribute("data-role", role);
@@ -2878,22 +2975,29 @@ class PowerWalkerUpsCard extends HTMLElement {
     return button;
   }
 
-  _makeStaticTile(refName, labelKey, icon) {
-    const button = createElement("button", "pw-tile pw-metric-tile pw-diag-tile");
+  _makeDiagnosticRow(role) {
+    const button = createElement("button", "pw-terminal-row pw-terminal-row-interactive");
     button.setAttribute("type", "button");
-    button.setAttribute("disabled", "");
-    button.setAttribute("data-ref", refName);
-    const head = createElement("span", "pw-tile-head");
-    const iconWell = createElement("span", "pw-icon-well");
-    append(iconWell, createIcon(icon, "pw-tile-icon"));
-    append(head, iconWell, createElement("span", "pw-tile-name", t(this._language || "en", labelKey)));
-    const reading = createElement("span", "pw-metric-reading");
-    const valueEl = createElement("span", "pw-metric-value", UNKNOWN_VALUE);
-    append(reading, valueEl);
-    append(button, head, reading);
-    this._refs.text[refName] = valueEl;
-    this._refs.node[`${refName}Tile`] = button;
+    button.setAttribute("data-role", role);
+    const nameEl = createElement("span", "pw-terminal-key", displayRoleLabel(this._language || "en", role, 1));
+    const valueEl = createElement("span", "pw-terminal-value", UNKNOWN_VALUE);
+    append(button, nameEl, valueEl);
+    button.addEventListener("click", this._onRoleClick);
+    this._registerRoleNode(role, button, valueEl, false, null, true);
+    this._refs.tileLabels[role] = nameEl;
+    this._refs.node[`${role}Row`] = button;
     return button;
+  }
+
+  _makeStaticDiagnosticRow(refName, labelKey) {
+    const row = createElement("div", "pw-terminal-row pw-terminal-row-static");
+    row.setAttribute("data-ref", refName);
+    const nameEl = createElement("span", "pw-terminal-key", t(this._language || "en", labelKey));
+    const valueEl = createElement("span", "pw-terminal-value", UNKNOWN_VALUE);
+    append(row, nameEl, valueEl);
+    this._refs.text[refName] = valueEl;
+    this._refs.node[`${refName}Row`] = row;
+    return row;
   }
 
   _makeGauge() {
@@ -3426,50 +3530,58 @@ class PowerWalkerUpsCard extends HTMLElement {
     );
     append(batterySection, batteryDetailsGrid);
 
-    /* --------------- Diagnostics: collapsed by default ---------------- */
+    /* --------------- Diagnostics: terminal report, collapsed by default ---------------- */
     const diagnosticsSection = createElement("section", "pw-section pw-section-diagnostics");
     this._refs.sections.diagnostics = diagnosticsSection;
     const diagDetails = document.createElement("details");
     diagDetails.setAttribute("class", "pw-diagnostics");
     const diagSummary = document.createElement("summary");
     diagSummary.setAttribute("class", "pw-diag-summary");
+    const diagPrompt = createElement("span", "pw-terminal-prompt", ">_");
+    diagPrompt.setAttribute("aria-hidden", "true");
     const diagChevron = createElement("span", "pw-summary-chevron");
     append(diagChevron, createIcon("mdi:chevron-down", "pw-icon-sm"));
-    const diagWell = createElement("span", "pw-icon-well pw-diag-well");
-    append(diagWell, createIcon("mdi:information-outline"));
     append(
       diagSummary,
-      diagWell,
+      diagPrompt,
       createElement("span", "pw-diag-summary-title", t(lang, "section.diagnostics")),
       diagChevron
     );
     const diagBody = createElement("div", "pw-diagnostics-body");
-    const diagGrid = createElement("div", "pw-diag-grid");
-    const addDiagGroupTitle = (labelKey) => {
-      append(diagGrid, createElement("h4", "pw-diag-group-title", t(lang, labelKey)));
+    const terminal = createElement("div", "pw-terminal");
+    terminal.setAttribute("role", "group");
+    terminal.setAttribute("aria-label", t(lang, "diag.report_label"));
+    const addDiagGroup = (labelKey) => {
+      const group = createElement("section", "pw-terminal-group");
+      const rows = createElement("div", "pw-terminal-rows");
+      append(
+        group,
+        createElement("h4", "pw-terminal-section-title", t(lang, labelKey)),
+        rows
+      );
+      append(terminal, group);
+      return rows;
     };
-    addDiagGroupTitle("diag.group_device");
-    append(diagGrid, this._makeStaticTile("officialModel", "label.official_model", "mdi:information-outline"));
-    for (const def of DIAGNOSTIC_DEVICE_DEFS) {
-      append(diagGrid, this._makeRoleTile(def.role, def.icon, { meta: true }));
-    }
-    addDiagGroupTitle("diag.group_nominal");
-    for (const def of DIAGNOSTIC_NOMINAL_DEFS) {
-      append(diagGrid, this._makeRoleTile(def.role, def.icon, { meta: true }));
-    }
-    addDiagGroupTitle("diag.group_technical");
-    for (const def of DIAGNOSTIC_TECHNICAL_DEFS) {
-      append(diagGrid, this._makeRoleTile(def.role, def.icon, { meta: true }));
-    }
+    const deviceRows = addDiagGroup("diag.group_device");
     append(
-      diagGrid,
-      this._makeStaticTile("fan", "label.fan", "mdi:fan"),
-      this._makeStaticTile("charger", "label.charger", "mdi:battery-charging")
+      deviceRows,
+      this._makeStaticDiagnosticRow("officialModel", "label.official_model")
     );
-    append(diagBody, diagGrid);
+    for (const def of DIAGNOSTIC_DEVICE_DEFS) append(deviceRows, this._makeDiagnosticRow(def.role));
+    const nominalRows = addDiagGroup("diag.group_nominal");
+    for (const def of DIAGNOSTIC_NOMINAL_DEFS) append(nominalRows, this._makeDiagnosticRow(def.role));
+    const technicalRows = addDiagGroup("diag.group_technical");
+    for (const def of DIAGNOSTIC_TECHNICAL_DEFS) append(technicalRows, this._makeDiagnosticRow(def.role));
+    append(
+      technicalRows,
+      this._makeStaticDiagnosticRow("fan", "label.fan"),
+      this._makeStaticDiagnosticRow("charger", "label.charger")
+    );
+    append(diagBody, terminal);
     append(diagDetails, diagSummary, diagBody);
     append(diagnosticsSection, diagDetails);
     this._refs.node.diagDetails = diagDetails;
+    this._refs.node.diagTerminal = terminal;
 
     append(content, mainSection, electricalSection, batterySection, diagnosticsSection);
     this._built = true;
@@ -3545,10 +3657,16 @@ class PowerWalkerUpsCard extends HTMLElement {
     for (const entry of this._roleNodes) {
       const info = view.roleData[entry.role];
       if (!info) continue;
+      let displayText = info.text;
+      if (entry.diagnostic && !info.available) {
+        if (info.status === "missing") displayText = t(lang, "diag.value_missing");
+        else if (info.status === "unknown") displayText = t(lang, "diag.value_unknown");
+        else displayText = t(lang, "diag.value_unavailable");
+      }
       if (!entry.manualText) {
-        if (this._textCache.get(entry.key) !== info.text) {
-          entry.valueEl.textContent = info.text;
-          this._textCache.set(entry.key, info.text);
+        if (this._textCache.get(entry.key) !== displayText) {
+          entry.valueEl.textContent = displayText;
+          this._textCache.set(entry.key, displayText);
         }
       } else if (entry.unitEl) {
         setNodeText(entry.valueEl, info.valueText);
@@ -3560,7 +3678,7 @@ class PowerWalkerUpsCard extends HTMLElement {
       setAttr(entry.button, "data-entity", hasState ? info.entityId : "");
       setAttr(entry.button, "data-state", info.available ? "ok" : info.status);
       const label = displayRoleLabel(lang, entry.role, view.phaseCount);
-      setAttr(entry.button, "aria-label", t(lang, "aria.open", { label }) + `: ${info.text}`);
+      setAttr(entry.button, "aria-label", t(lang, "aria.open", { label }) + `: ${displayText}`);
     }
 
     const batteryTestTile = refs.node.battery_test_resultTile;
@@ -3646,11 +3764,11 @@ class PowerWalkerUpsCard extends HTMLElement {
     /* Diagnostics: official/raw model, fan/charger; no operational duplicates */
     this._updateText("officialModel", view.displayModel || UNKNOWN_VALUE);
     this._updateText("fan", view.fan.text);
-    setAttr(refs.node.fanTile, "data-tone", view.fan.tone === "danger" ? "danger" : "neutral");
-    setAttr(refs.node.fanTile, "data-state", view.fan.known ? (view.fan.tone === "danger" ? "on" : "off") : "unavailable");
+    setAttr(refs.node.fanRow, "data-tone", view.fan.tone === "danger" ? "danger" : "neutral");
+    setAttr(refs.node.fanRow, "data-state", view.fan.known ? (view.fan.tone === "danger" ? "on" : "off") : "unavailable");
     this._updateText("charger", view.charger.text);
-    setAttr(refs.node.chargerTile, "data-tone", view.charger.tone === "danger" ? "danger" : "neutral");
-    setAttr(refs.node.chargerTile, "data-state", view.charger.known ? (view.charger.tone === "danger" ? "on" : "off") : "unavailable");
+    setAttr(refs.node.chargerRow, "data-tone", view.charger.tone === "danger" ? "danger" : "neutral");
+    setAttr(refs.node.chargerRow, "data-state", view.charger.known ? (view.charger.tone === "danger" ? "on" : "off") : "unavailable");
   }
 }
 
