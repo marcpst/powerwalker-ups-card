@@ -7,7 +7,7 @@
 "use strict";
 
 const CARD_TYPE = "powerwalker-ups-card";
-const CARD_VERSION = "2.2.0";
+const CARD_VERSION = "2.3.0";
 const UNKNOWN_VALUE = "—";
 const OFFICIAL_MODEL = "PowerWalker VFI 1500 ICT IoT";
 const COMMERCIAL_MODEL_NAMES = Object.freeze({ "RT 1.5K": OFFICIAL_MODEL });
@@ -16,10 +16,6 @@ const TEMP_HISTORY_LIMIT = 48;
 const TEMP_BUCKET_MS = 5 * 60 * 1000;
 const TEMP_HISTORY_WINDOW_MS = TEMP_HISTORY_LIMIT * TEMP_BUCKET_MS;
 const TEMP_HISTORY_REFRESH_MS = 5 * 60 * 1000;
-const BATTERY_WAVE_PATH_A = "M0 14.81 C3.06 15.3 6.11 15.62 9.17 15.69 C12.22 15.76 15.28 15.54 18.33 15.22 C21.39 14.89 24.44 14.28 27.5 13.76 C30.56 13.23 33.61 12.54 36.67 12.08 C39.72 11.61 42.78 11.17 45.83 10.98 C48.89 10.78 51.94 10.78 55 10.92 C58.06 11.06 61.11 11.45 64.17 11.81 C67.22 12.16 70.28 12.7 73.33 13.05 C76.39 13.39 79.44 13.76 82.5 13.87 C85.56 13.97 88.61 13.93 91.67 13.67 C94.72 13.42 97.78 12.92 100.83 12.35 C103.89 11.78 106.94 10.98 110 10.25 C113.06 9.51 116.11 8.66 119.17 7.96 C122.22 7.26 125.28 6.58 128.33 6.05 C131.39 5.52 134.44 5.1 137.5 4.78 C140.56 4.46 143.61 4.27 146.67 4.13 C149.72 3.98 152.78 3.92 155.83 3.9 C158.89 3.89 161.94 3.91 165 4.01 C168.06 4.11 171.11 4.25 174.17 4.53 C177.22 4.8 180.28 5.16 183.33 5.67 C186.39 6.18 189.44 6.84 192.5 7.58 C195.56 8.31 198.61 9.24 201.67 10.1 C204.72 10.96 207.78 11.96 210.83 12.75 C213.89 13.53 216.94 14.32 220 14.81 C223.06 15.3 226.11 15.62 229.17 15.69 C232.22 15.76 235.28 15.54 238.33 15.22 C241.39 14.89 244.44 14.28 247.5 13.76 C250.56 13.23 253.61 12.54 256.67 12.08 C259.72 11.61 262.78 11.17 265.83 10.98 C268.89 10.78 271.94 10.78 275 10.92 C278.06 11.06 281.11 11.45 284.17 11.81 C287.22 12.16 290.28 12.7 293.33 13.05 C296.39 13.39 299.44 13.76 302.5 13.87 C305.56 13.97 308.61 13.93 311.67 13.67 C314.72 13.42 317.78 12.92 320.83 12.35 C323.89 11.78 326.94 10.98 330 10.25 C333.06 9.51 336.11 8.66 339.17 7.96 C342.22 7.26 345.28 6.58 348.33 6.05 C351.39 5.52 354.44 5.1 357.5 4.78 C360.56 4.46 363.61 4.27 366.67 4.13 C369.72 3.98 372.78 3.92 375.83 3.9 C378.89 3.89 381.94 3.91 385 4.01 C388.06 4.11 391.11 4.25 394.17 4.53 C397.22 4.8 400.28 5.16 403.33 5.67 C406.39 6.18 409.44 6.84 412.5 7.58 C415.56 8.31 418.61 9.24 421.67 10.1 C424.72 10.96 427.78 11.96 430.83 12.75 C433.89 13.53 436.94 14.32 440 14.81 L440 2000 L0 2000 Z";
-const BATTERY_WAVE_PATH_B = "M0 15.16 C3.33 15.09 6.67 14.88 10 14.64 C13.33 14.39 16.67 14.04 20 13.7 C23.33 13.36 26.67 12.96 30 12.58 C33.33 12.2 36.67 11.82 40 11.43 C43.33 11.05 46.67 10.66 50 10.26 C53.33 9.85 56.67 9.44 60 9 C63.33 8.56 66.67 8.09 70 7.63 C73.33 7.17 76.67 6.67 80 6.26 C83.33 5.85 86.67 5.43 90 5.17 C93.33 4.91 96.67 4.71 100 4.7 C103.33 4.69 106.67 4.82 110 5.1 C113.33 5.38 116.67 5.86 120 6.39 C123.33 6.92 126.67 7.64 130 8.29 C133.33 8.94 136.67 9.69 140 10.29 C143.33 10.88 146.67 11.46 150 11.84 C153.33 12.22 156.67 12.47 160 12.56 C163.33 12.66 166.67 12.56 170 12.4 C173.33 12.25 176.67 11.92 180 11.65 C183.33 11.39 186.67 11.03 190 10.82 C193.33 10.61 196.67 10.42 200 10.39 C203.33 10.37 206.67 10.47 210 10.68 C213.33 10.9 216.67 11.27 220 11.66 C223.33 12.05 226.67 12.57 230 13.01 C233.33 13.44 236.67 13.93 240 14.27 C243.33 14.61 246.67 14.9 250 15.05 C253.33 15.2 256.67 15.23 260 15.16 C263.33 15.09 266.67 14.88 270 14.64 C273.33 14.39 276.67 14.04 280 13.7 C283.33 13.36 286.67 12.96 290 12.58 C293.33 12.2 296.67 11.82 300 11.43 C303.33 11.05 306.67 10.66 310 10.26 C313.33 9.85 316.67 9.44 320 9 C323.33 8.56 326.67 8.09 330 7.63 C333.33 7.17 336.67 6.67 340 6.26 C343.33 5.85 346.67 5.43 350 5.17 C353.33 4.91 356.67 4.71 360 4.7 C363.33 4.69 366.67 4.82 370 5.1 C373.33 5.38 376.67 5.86 380 6.39 C383.33 6.92 386.67 7.64 390 8.29 C393.33 8.94 396.67 9.69 400 10.29 C403.33 10.88 406.67 11.46 410 11.84 C413.33 12.22 416.67 12.47 420 12.56 C423.33 12.66 426.67 12.56 430 12.4 C433.33 12.25 436.67 11.92 440 11.65 C443.33 11.39 446.67 11.03 450 10.82 C453.33 10.61 456.67 10.42 460 10.39 C463.33 10.37 466.67 10.47 470 10.68 C473.33 10.9 476.67 11.27 480 11.66 C483.33 12.05 486.67 12.57 490 13.01 C493.33 13.44 496.67 13.93 500 14.27 C503.33 14.61 506.67 14.9 510 15.05 C513.33 15.2 516.67 15.23 520 15.16 L520 2000 L0 2000 Z";
-const BATTERY_WAVE_VIEWBOX_A = "0 0 440 20";
-const BATTERY_WAVE_VIEWBOX_B = "0 0 520 20";
 const BATTERY_TEST_DATE_ATTRS = Object.freeze(["last_test_date", "last_test", "test_date", "last_tested"]);
 
 /* Tiny test DOMs may omit createTextNode; the real browser provides it. */
@@ -166,7 +162,7 @@ const ROLE_GROUPS = [
 const TILE_DEFINITIONS = Object.freeze([
   { id: "output_load_r", section: "main", group: "main", ref: "loadTile" },
   { id: "battery_level", section: "main", group: "main", ref: "batteryTile" },
-  { id: "battery_runtime", section: "main", group: "main", ref: "runtimeTile" },
+  { id: "battery_runtime", section: "main", group: "main", ref: "runtimeTile", span: 2 },
   { id: "input_voltage_r", section: "electrical", group: "electrical" },
   { id: "output_voltage_r", section: "electrical", group: "electrical" },
   { id: "output_real_power_r", section: "electrical", group: "electrical" },
@@ -175,7 +171,7 @@ const TILE_DEFINITIONS = Object.freeze([
   { id: "bypass_frequency", section: "electrical", group: "electrical" },
   { id: "output_current_r", section: "electrical", group: "electrical" },
   { id: "bypass_voltage", section: "electrical", group: "electrical" },
-  { id: "temperature", section: "electrical", group: "battery", ref: "tempTile" },
+  { id: "temperature", section: "electrical", group: "battery", ref: "tempTile", span: 2 },
   { id: "battery_test_result", section: "battery", group: "battery" },
   { id: "battery_voltage_positive", section: "battery", group: "battery" },
   { id: "battery_voltage_negative", section: "battery", group: "battery" },
@@ -183,6 +179,152 @@ const TILE_DEFINITIONS = Object.freeze([
 const TILE_IDS = Object.freeze(TILE_DEFINITIONS.map((definition) => definition.id));
 const TILE_BY_ID = Object.freeze(Object.fromEntries(TILE_DEFINITIONS.map((definition) => [definition.id, definition])));
 const VISIBILITY_GROUPS = Object.freeze(["main", "electrical", "battery", "diagnostics"]);
+
+
+/* Tile order is scoped to the three physical tile grids. Runtime and temperature
+   always occupy a full row; halves pair without holes. Diagnostics stays the final
+   disclosure section and sections remain ordered main → electrical → battery. */
+const LAYOUT_GROUPS = Object.freeze(
+  ["main", "electrical", "battery"].map((key) => Object.freeze({
+    key,
+    ids: Object.freeze(TILE_DEFINITIONS.filter((definition) => definition.section === key).map((definition) => definition.id)),
+  }))
+);
+const DEFAULT_TILE_ORDER = Object.freeze(LAYOUT_GROUPS.flatMap((group) => group.ids));
+
+function tileSpan(tileId) {
+  return TILE_BY_ID[tileId] && TILE_BY_ID[tileId].span === 2 ? 2 : 1;
+}
+
+/* Returns a complete, duplicate-free order. Missing and legacy configurations use
+   defaults. A full-width tile cannot strand a half tile in an odd slot: when raw
+   YAML interleaves them, the lone half moves with the next pair after the wide row. */
+function normalizeTileOrder(rawOrder) {
+  const requested = Array.isArray(rawOrder) ? rawOrder : [];
+  const result = [];
+  for (const group of LAYOUT_GROUPS) {
+    const allowed = new Set(group.ids);
+    const seen = new Set();
+    const candidate = [];
+    for (const id of requested) {
+      if (typeof id === "string" && allowed.has(id) && !seen.has(id)) {
+        seen.add(id);
+        candidate.push(id);
+      }
+    }
+    for (const id of group.ids) if (!seen.has(id)) candidate.push(id);
+    const pending = [];
+    for (const id of candidate) {
+      if (tileSpan(id) === 2) {
+        result.push(id);
+      } else {
+        pending.push(id);
+        if (pending.length === 2) {
+          result.push(pending.shift(), pending.shift());
+        }
+      }
+    }
+    result.push(...pending);
+  }
+  return result;
+}
+
+function layoutRows(ids) {
+  const rows = [];
+  let current = [];
+  for (const id of ids) {
+    if (tileSpan(id) === 2) {
+      if (current.length) {
+        rows.push(current);
+        current = [];
+      }
+      rows.push([id]);
+    } else {
+      current.push(id);
+      if (current.length === 2) {
+        rows.push(current);
+        current = [];
+      }
+    }
+  }
+  if (current.length) rows.push(current);
+  return rows;
+}
+
+function replaceGroupOrder(order, groupKey, groupIds) {
+  return LAYOUT_GROUPS.flatMap((group) => (
+    group.key === groupKey ? groupIds : order.filter((id) => group.ids.includes(id))
+  ));
+}
+
+/* Move one step in reading order. Halves move between adjacent slots within a row;
+   crossing a full-width row moves the wide row as a block, so no gaps or stretching
+   can be produced. Returns null when the tile is already at that boundary. */
+function moveTileInOrder(order, tileId, direction) {
+  if (!TILE_BY_ID[tileId] || !["up", "down"].includes(direction)) return null;
+  const groupKey = TILE_BY_ID[tileId].section;
+  const ids = order.filter((id) => TILE_BY_ID[id] && TILE_BY_ID[id].section === groupKey);
+  const rows = layoutRows(ids);
+  const rowIndex = rows.findIndex((row) => row.includes(tileId));
+  if (rowIndex < 0) return null;
+  const wide = tileSpan(tileId) === 2;
+  if (wide) {
+    const other = rowIndex + (direction === "up" ? -1 : 1);
+    if (other < 0 || other >= rows.length) return null;
+    [rows[rowIndex], rows[other]] = [rows[other], rows[rowIndex]];
+  } else {
+    const row = rows[rowIndex];
+    const position = row.indexOf(tileId);
+    if (direction === "up" && position > 0) {
+      row[position] = row[position - 1];
+      row[position - 1] = tileId;
+    } else if (direction === "down" && position < row.length - 1) {
+      row[position] = row[position + 1];
+      row[position + 1] = tileId;
+    } else {
+      const otherIndex = rowIndex + (direction === "up" ? -1 : 1);
+      if (otherIndex < 0 || otherIndex >= rows.length) return null;
+      const otherRow = rows[otherIndex];
+      if (tileSpan(otherRow[0]) === 2) {
+        [rows[rowIndex], rows[otherIndex]] = [rows[otherIndex], rows[rowIndex]];
+      } else if (direction === "up") {
+        const other = otherRow[otherRow.length - 1];
+        otherRow[otherRow.length - 1] = tileId;
+        row[0] = other;
+      } else {
+        const other = otherRow[0];
+        otherRow[0] = tileId;
+        row[row.length - 1] = other;
+      }
+    }
+  }
+  return replaceGroupOrder(order, groupKey, rows.flat());
+}
+
+/* Drag/drop swaps equal-sized tiles in place. When a drag involves a full-width
+   row, the whole rows exchange positions, preserving that tile's size contract. */
+function swapTilesForDrop(order, draggedId, targetId) {
+  if (!TILE_BY_ID[draggedId] || !TILE_BY_ID[targetId] || draggedId === targetId) return null;
+  const groupKey = TILE_BY_ID[draggedId].section;
+  if (TILE_BY_ID[targetId].section !== groupKey) return null;
+  const rows = layoutRows(order.filter((id) => TILE_BY_ID[id] && TILE_BY_ID[id].section === groupKey));
+  const fromRow = rows.findIndex((row) => row.includes(draggedId));
+  const toRow = rows.findIndex((row) => row.includes(targetId));
+  if (fromRow < 0 || toRow < 0) return null;
+  if (fromRow === toRow) {
+    const row = rows[fromRow];
+    const from = row.indexOf(draggedId);
+    const to = row.indexOf(targetId);
+    row[from] = targetId;
+    row[to] = draggedId;
+  } else if (tileSpan(draggedId) === 2 || tileSpan(targetId) === 2) {
+    [rows[fromRow], rows[toRow]] = [rows[toRow], rows[fromRow]];
+  } else {
+    rows[fromRow][rows[fromRow].indexOf(draggedId)] = targetId;
+    rows[toRow][rows[toRow].indexOf(targetId)] = draggedId;
+  }
+  return replaceGroupOrder(order, groupKey, rows.flat());
+}
 
 /* Manual entity inputs remain complete but live behind Advanced. Warnings are
    status information, so they belong to status/identification in this view. */
@@ -422,14 +564,27 @@ const STRINGS = {
   },
   "editor.show_section": { pl: "Pokazuj całą sekcję", en: "Show whole section" },
   "editor.show_diagnostics": { pl: "Pokazuj diagnostykę", en: "Show diagnostics" },
-  "editor.preview_title": { pl: "Podgląd karty", en: "Card preview" },
-  "editor.preview_hint": {
-    pl: "Kliknij kafelek, aby przejść do jego ustawienia widoczności. Kliknięcie w podgląd nie przełącza kafelka.",
-    en: "Click a tile to jump to its visibility setting. Clicking the preview does not toggle the tile.",
+  "editor.order_title": { pl: "Kolejność kafelków", en: "Tile order" },
+  "editor.order_hint": {
+    pl: "Przeciągnij uchwyt albo użyj strzałek, aby zmienić kolejność w obrębie grupy układu. Kafelki pełnowymiarowe zawsze zajmują cały wiersz, a ukryte zachowują swoją pozycję. Zmiana kolejności nie modyfikuje mapowania encji.",
+    en: "Drag the handle or use the arrows to reorder tiles within a layout group. Full-width tiles always occupy a whole row, and hidden tiles keep their position. Reordering does not change entity mapping.",
   },
-  "editor.preview_label": { pl: "Podgląd konfigurowanej karty", en: "Preview of the configured card" },
-  "editor.nav_announce": { pl: "Wskazano ustawienie: {label}", en: "Showing setting: {label}" },
-  "editor.preview_aria": { pl: "Przejdź do ustawienia widoczności: {label}", en: "Go to visibility setting: {label}" },
+  "editor.order_reset": { pl: "Przywróć domyślną kolejność", en: "Restore default order" },
+  "editor.order_reset_done": {
+    pl: "Przywrócono domyślną kolejność kafelków.",
+    en: "Default tile order restored.",
+  },
+  "editor.order_group_main": { pl: "Układ główny", en: "Main layout" },
+  "editor.order_group_electrical": { pl: "Sekcja elektryczna", en: "Electrical section" },
+  "editor.order_group_battery": { pl: "Sekcja baterii", en: "Battery section" },
+  "editor.order_hidden": { pl: "Ukryty", en: "Hidden" },
+  "editor.order_drag": { pl: "Przeciągnij, aby zmienić kolejność: {label}", en: "Drag to reorder: {label}" },
+  "editor.order_up": { pl: "Przenieś wyżej: {label}", en: "Move up: {label}" },
+  "editor.order_down": { pl: "Przenieś niżej: {label}", en: "Move down: {label}" },
+  "editor.order_position": {
+    pl: "{label}: pozycja {position} z {total}.",
+    en: "{label}: position {position} of {total}.",
+  },
   "editor.advanced_kicker": { pl: "Zaawansowane", en: "Advanced" },
   "editor.entities": { pl: "Ręczne mapowanie encji", en: "Manual entity mapping" },
   "editor.mapping_description": {
@@ -664,6 +819,7 @@ function normalizeConfig(raw) {
   }
   const name = typeof raw.name === "string" ? raw.name.trim() : "";
   const deviceId = typeof raw.device_id === "string" ? raw.device_id.trim() : "";
+  const tileOrder = normalizeTileOrder(raw.tile_order);
   return Object.assign({}, raw, {
     type: `custom:${CARD_TYPE}`,
     name,
@@ -671,6 +827,7 @@ function normalizeConfig(raw) {
     entities,
     sections,
     tiles,
+    tile_order: tileOrder,
   });
 }
 
@@ -1320,11 +1477,13 @@ function computeViewModel(hass, config, lang) {
   }
 
   const batteryDefaultUnit = (roleData.battery_level.stateObj && roleData.battery_level.stateObj.attributes && roleData.battery_level.stateObj.attributes.unit_of_measurement) || "%";
+  const batteryPctClamped = batteryLevel === null ? null : Math.max(0, Math.min(100, batteryLevel));
+  const batteryDisplay = batteryPctClamped === null ? UNKNOWN_VALUE : formatNumber(batteryPctClamped, 0, lang);
   const battery = {
-    text: roleData.battery_level.text,
+    text: batteryDisplay,
     level: batteryLevel,
-    pct: batteryLevel === null ? null : Math.max(0, Math.min(100, batteryLevel)),
-    valueText: batteryLevel === null ? UNKNOWN_VALUE : formatNumber(batteryLevel, 0, lang),
+    pct: batteryPctClamped,
+    valueText: batteryDisplay,
     unitText: batteryLevel === null ? "" : String(batteryDefaultUnit),
     statusLabel: roleData.battery_status.text,
     statusDescription: batteryStatusDescription,
@@ -1827,7 +1986,7 @@ ha-card.pw-card {
   overflow-wrap: anywhere;
 }
 
-/* Shared tile surfaces: compact, borderless, theme-derived radius and shadow */
+/* Data tiles: borderless surface fills on the card supplied by the active theme. */
 .pw-load-tile,
 .pw-battery-tile,
 .pw-runtime-tile,
@@ -1860,13 +2019,7 @@ ha-card.pw-card {
 .pw-metric-tile:disabled { cursor: default; }
 
 /* Main visual row: load + battery, runtime full-width below */
-.pw-visual-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(8px, 2.2cqw, 12px);
-  align-items: stretch;
-  min-width: 0;
-}
+.pw-visual-grid { gap: clamp(8px, 2.2cqw, 12px); }
 
 /* Load tile — WANAS Adaptive "Sprawność odzysku" pattern: label top-left, large value bottom-left, 24-tick gauge right */
 .pw-load-tile {
@@ -1882,7 +2035,6 @@ ha-card.pw-card {
   row-gap: 6px;
   min-height: 132px;
   padding: calc(11px * var(--pw-pad)) calc(13px * var(--pw-pad));
-  border: 1px solid transparent;
   overflow: hidden;
 }
 .pw-load-tile[data-gauge-band="green"] { --pw-gauge-level: var(--success-color, var(--pw-ok)); }
@@ -1966,21 +2118,18 @@ ha-card.pw-card {
 }
 .pw-load-warning .pw-icon { color: var(--pw-danger); }
 
-/* Battery tile — WANAS-style liquid well below the clear header, visible animated surface waves */
+/* Battery tile: semantic header and reading above a responsive 20 × 5 grid of 100 HTML segments. */
 .pw-battery-tile {
   --pw-battery-tint: var(--pw-ok);
-  --pw-battery-fill-top: calc(11px * var(--pw-pad) + var(--pw-fs-m) * 1.25 + 6px);
-  --pw-battery-wave-a: color-mix(in srgb, var(--pw-battery-tint) 24%, transparent);
-  --pw-battery-wave-b: color-mix(in srgb, var(--pw-battery-tint) 12%, transparent);
+  --pw-segment-off: color-mix(in srgb, var(--pw-text) 13%, var(--pw-surface-2));
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 6px;
-  min-height: 132px;
+  justify-content: flex-start;
+  gap: 5px;
+  min-height: 152px;
   padding: calc(11px * var(--pw-pad)) calc(13px * var(--pw-pad));
   overflow: hidden;
-  isolation: isolate;
 }
 .pw-battery-tile[data-tone="ok"],
 .pw-battery-tile[data-tone="accent"] { --pw-battery-tint: var(--pw-ok); }
@@ -1988,81 +2137,24 @@ ha-card.pw-card {
 .pw-battery-tile[data-tone="danger"] { --pw-battery-tint: var(--pw-danger); }
 .pw-battery-tile[data-tone="neutral"],
 .pw-battery-tile[data-state="unavailable"] { --pw-battery-tint: var(--pw-muted); }
-.pw-battery-fill {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: var(--pw-battery-fill-top);
-  bottom: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-.pw-battery-liquid {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 0%;
-  background: transparent;
-  pointer-events: none;
-  opacity: 1;
-  overflow: hidden;
-  transition: height 0.75s cubic-bezier(0.22, 0.61, 0.36, 1), opacity 0.25s ease;
-}
-.pw-battery-tile[data-empty="true"] .pw-battery-liquid,
-.pw-battery-tile[data-state="unavailable"] .pw-battery-liquid { opacity: 0; }
-.pw-battery-tile[data-empty="true"] .pw-battery-wave,
-.pw-battery-tile[data-empty="true"] .pw-battery-wave-svg,
-.pw-battery-tile[data-state="unavailable"] .pw-battery-wave,
-.pw-battery-tile[data-state="unavailable"] .pw-battery-wave-svg { animation-play-state: paused; }
-.pw-battery-wave {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 1;
-  display: block;
-  height: min(18px, 100%);
-  color: var(--pw-battery-wave-a);
-  pointer-events: none;
-  will-change: transform;
-}
-.pw-battery-wave-svg {
-  display: block;
+.pw-battery-meter { display: block; width: 100%; min-width: 0; margin-top: 4px; }
+.pw-battery-segments {
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  gap: clamp(2px, 0.9cqw, 3px);
   width: 100%;
-  height: 100%;
-  overflow: visible;
-  transform-origin: 50% 50%;
-  will-change: transform;
+  min-width: 0;
 }
-.pw-battery-wave path { fill: currentColor; }
-.pw-battery-wave-a {
-  width: 440%;
-  animation: pw-battery-wave-a 10.4s linear infinite;
+.pw-battery-segment {
+  display: block;
+  min-width: 0;
+  aspect-ratio: 1 / 1;
+  border-radius: clamp(1px, 0.35cqw, 2.5px);
+  background-color: var(--pw-segment-off);
+  transition: background-color 0.25s ease;
 }
-.pw-battery-wave-b {
-  width: 520%;
-  color: var(--pw-battery-wave-b);
-  animation: pw-battery-wave-b 13.6s linear infinite;
-}
-.pw-battery-wave-a .pw-battery-wave-svg { animation: pw-battery-swell-a 6.7s ease-in-out -1.9s infinite alternate; }
-.pw-battery-wave-b .pw-battery-wave-svg { animation: pw-battery-swell-b 8.9s ease-in-out -3.1s infinite alternate; }
-@keyframes pw-battery-wave-a {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-50%, 0, 0); }
-}
-@keyframes pw-battery-wave-b {
-  from { transform: translate3d(-50%, 0, 0); }
-  to { transform: translate3d(0, 0, 0); }
-}
-@keyframes pw-battery-swell-a {
-  from { transform: translate3d(0, 0.8px, 0) scaleY(0.9); }
-  to { transform: translate3d(0, -0.8px, 0) scaleY(1.1); }
-}
-@keyframes pw-battery-swell-b {
-  from { transform: translate3d(0, 0.7px, 0) scaleY(1.08); }
-  to { transform: translate3d(0, -0.9px, 0) scaleY(0.9); }
-}
+.pw-battery-segment.is-filled { background-color: var(--pw-battery-tint); }
+.pw-battery-tile[data-state="unavailable"] .pw-battery-segments { opacity: 0.48; }
 .pw-battery-tile > .pw-tile-head,
 .pw-battery-main { position: relative; z-index: 1; }
 .pw-battery-tile .pw-tile-head { color: var(--pw-text); }
@@ -2126,12 +2218,13 @@ ha-card.pw-card {
 /* Runtime: HH:MM:SS with centered unit labels under each pair of digits */
 .pw-runtime-tile {
   --pw-runtime-tint: var(--warning-color, #ffa600);
-  --pw-runtime-base: color-mix(in srgb, var(--pw-runtime-tint) 11%, var(--pw-surface));
-  /* A tinted semantic base gives the surface depth; two translucent native-token
-     light pools add a soft highlight without any theme-private gradient code. */
+  --pw-runtime-base: color-mix(in srgb, var(--pw-runtime-tint) 14%, var(--pw-surface));
+  /* Tinted depth plus three transparent native-token light pools: a broad warm
+     highlight, a soft upper-right sheen and a low reflected glow. */
   --pw-runtime-wash:
-    radial-gradient(ellipse 120% 145% at 20% -8%, color-mix(in srgb, var(--pw-runtime-tint) 26%, transparent) 0%, color-mix(in srgb, var(--pw-runtime-tint) 10%, transparent) 36%, transparent 72%),
-    radial-gradient(ellipse 90% 125% at 100% 112%, color-mix(in srgb, var(--pw-runtime-tint) 14%, transparent) 0%, transparent 68%);
+    radial-gradient(ellipse 115% 150% at 18% -12%, color-mix(in srgb, var(--pw-runtime-tint) 30%, transparent) 0%, color-mix(in srgb, var(--pw-runtime-tint) 16%, transparent) 34%, transparent 72%),
+    radial-gradient(ellipse 88% 130% at 78% 8%, color-mix(in srgb, var(--pw-runtime-tint) 20%, transparent) 0%, transparent 64%),
+    radial-gradient(ellipse 95% 135% at 100% 114%, color-mix(in srgb, var(--pw-runtime-tint) 22%, transparent) 0%, transparent 70%);
   grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
@@ -2142,10 +2235,11 @@ ha-card.pw-card {
   padding: calc(11px * var(--pw-pad)) calc(13px * var(--pw-pad));
   background-color: var(--pw-runtime-base);
   background-image: var(--pw-runtime-wash);
+  box-shadow: none;
 }
 .pw-runtime-tile[data-state="unavailable"] { background-color: var(--pw-surface-2); background-image: none; }
 .pw-runtime-tile:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--pw-runtime-tint) 16%, var(--pw-surface));
+  background-color: color-mix(in srgb, var(--pw-runtime-tint) 20%, var(--pw-surface));
   background-image: var(--pw-runtime-wash);
 }
 .pw-runtime-tile[data-state="unavailable"]:hover:not(:disabled) { background-color: var(--pw-surface-2); background-image: none; }
@@ -2204,9 +2298,7 @@ ha-card.pw-card {
 }
 
 /* Electrical and battery details: equal compact tiles, no bars, scales or headings */
-.pw-primary-grid,
-.pw-secondary-grid,
-.pw-battery-details-grid {
+.pw-tile-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: calc(10px * var(--pw-gap));
@@ -2299,21 +2391,25 @@ ha-card.pw-card {
 }
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"] {
   --pw-test-color: var(--success-color, #43a047);
-  --pw-test-base: color-mix(in srgb, var(--pw-test-color) 11%, var(--pw-surface));
+  --pw-test-base: color-mix(in srgb, var(--pw-test-color) 14%, var(--pw-surface));
   --pw-test-wash:
-    radial-gradient(ellipse 120% 145% at 20% -8%, color-mix(in srgb, var(--pw-test-color) 26%, transparent) 0%, color-mix(in srgb, var(--pw-test-color) 10%, transparent) 36%, transparent 72%),
-    radial-gradient(ellipse 90% 125% at 100% 112%, color-mix(in srgb, var(--pw-test-color) 14%, transparent) 0%, transparent 68%);
+    radial-gradient(ellipse 115% 150% at 18% -12%, color-mix(in srgb, var(--pw-test-color) 30%, transparent) 0%, color-mix(in srgb, var(--pw-test-color) 16%, transparent) 34%, transparent 72%),
+    radial-gradient(ellipse 88% 130% at 78% 8%, color-mix(in srgb, var(--pw-test-color) 20%, transparent) 0%, transparent 64%),
+    radial-gradient(ellipse 95% 135% at 100% 114%, color-mix(in srgb, var(--pw-test-color) 22%, transparent) 0%, transparent 70%);
   background-color: var(--pw-test-base);
   background-image: var(--pw-test-wash);
+  box-shadow: none;
 }
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] {
   --pw-test-color: var(--warning-color, #ffa600);
-  --pw-test-base: color-mix(in srgb, var(--pw-test-color) 11%, var(--pw-surface));
+  --pw-test-base: color-mix(in srgb, var(--pw-test-color) 14%, var(--pw-surface));
   --pw-test-wash:
-    radial-gradient(ellipse 120% 145% at 20% -8%, color-mix(in srgb, var(--pw-test-color) 26%, transparent) 0%, color-mix(in srgb, var(--pw-test-color) 10%, transparent) 36%, transparent 72%),
-    radial-gradient(ellipse 90% 125% at 100% 112%, color-mix(in srgb, var(--pw-test-color) 14%, transparent) 0%, transparent 68%);
+    radial-gradient(ellipse 115% 150% at 18% -12%, color-mix(in srgb, var(--pw-test-color) 30%, transparent) 0%, color-mix(in srgb, var(--pw-test-color) 16%, transparent) 34%, transparent 72%),
+    radial-gradient(ellipse 88% 130% at 78% 8%, color-mix(in srgb, var(--pw-test-color) 20%, transparent) 0%, transparent 64%),
+    radial-gradient(ellipse 95% 135% at 100% 114%, color-mix(in srgb, var(--pw-test-color) 22%, transparent) 0%, transparent 70%);
   background-color: var(--pw-test-base);
   background-image: var(--pw-test-wash);
+  box-shadow: none;
 }
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="neutral"] {
   background-color: var(--pw-surface-2);
@@ -2321,7 +2417,7 @@ ha-card.pw-card {
 }
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"]:hover:not(:disabled),
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"]:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--pw-test-color) 16%, var(--pw-surface));
+  background-color: color-mix(in srgb, var(--pw-test-color) 20%, var(--pw-surface));
   background-image: var(--pw-test-wash);
 }
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"] .pw-tile-head,
@@ -2341,6 +2437,9 @@ ha-card.pw-card {
   .pw-runtime-tile,
   .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"],
   .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] { background-color: var(--pw-surface-2) !important; background-image: none !important; }
+  .pw-battery-segment { border: 1px solid CanvasText; background-color: Canvas !important; }
+  .pw-battery-segment.is-filled { background-color: CanvasText !important; }
+  .pw-battery-tile[data-state="unavailable"] .pw-battery-segments { opacity: 1; }
 }
 
 /* Temperature tile — WANAS Adaptive ΔT pattern: bubble header, dominant value, accent chart behind lower area */
@@ -2688,10 +2787,7 @@ summary:focus-visible {
 
 /* Responsive fallback for very narrow containers; 320 px still keeps the two-column grid */
 @container (max-width: 230px) {
-  .pw-visual-grid,
-  .pw-primary-grid,
-  .pw-secondary-grid,
-  .pw-battery-details-grid { grid-template-columns: minmax(0, 1fr); }
+  .pw-tile-grid { grid-template-columns: minmax(0, 1fr); }
   .pw-runtime-tile,
   .pw-temp-tile { grid-column: auto; }
   .pw-load-tile,
@@ -2707,28 +2803,13 @@ summary:focus-visible {
     animation: none !important;
     scroll-behavior: auto !important;
   }
-  .pw-battery-wave, .pw-battery-wave-svg { animation: none !important; }
   .pw-load-tile:active:not(:disabled),
   .pw-battery-tile:active:not(:disabled),
   .pw-runtime-tile:active:not(:disabled),
   .pw-metric-tile:active:not(:disabled) { transform: none; }
 }
 
-/* Editor preview overlays: classes are assigned only by the configuration editor. */
-.pw-editor-tile-hidden {
-  opacity: 0.5 !important;
-  outline: 1px dashed color-mix(in srgb, var(--pw-text) 46%, transparent) !important;
-  outline-offset: -1px;
-  transition: opacity 0.16s ease;
-}
-.pw-editor-tile-hidden:hover { opacity: 0.76 !important; }
-.pw-editor-tile-selected {
-  outline: 2px solid var(--pw-accent) !important;
-  outline-offset: 2px;
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--pw-accent) 20%, transparent) !important;
-}
-
-/* Editor styles */
+/* Editor styles. Home Assistant owns the only card preview outside this shadow root. */
 :host {
   --pe-surface: var(--ha-card-background, var(--card-background-color, #ffffff));
   --pe-surface-2: var(--secondary-background-color, color-mix(in srgb, var(--primary-text-color, #1b1f24) 5%, var(--pe-surface)));
@@ -2753,12 +2834,10 @@ summary:focus-visible {
 .pw-editor { display: block; width: 100%; min-width: 0; container-type: inline-size; color: var(--pe-text); font-family: var(--pe-font); font-size: var(--pe-fs-m); line-height: 1.4; }
 .pw-editor h3 { margin: 0 0 14px; color: var(--pe-text); font-family: var(--pe-font-heading); font-size: var(--pe-fs-l); font-weight: var(--pe-fw-semibold); line-height: 1.3; overflow-wrap: anywhere; }
 .pw-editor h4 { margin: 0; color: var(--pe-text); font-family: var(--pe-font-heading); font-size: var(--pe-fs-m); font-weight: var(--pe-fw-semibold); line-height: 1.3; overflow-wrap: anywhere; }
-.pw-editor-layout { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 18px; align-items: start; width: 100%; min-width: 0; }
+.pw-editor h5 { margin: 0; color: var(--pe-text); font-family: var(--pe-font-heading); font-size: var(--pe-fs-s); font-weight: var(--pe-fw-semibold); line-height: 1.3; overflow-wrap: anywhere; }
 .pw-editor-controls { display: flex; flex-direction: column; gap: 14px; width: 100%; min-width: 0; }
 .pw-editor-panel { display: flex; flex-direction: column; gap: 12px; width: 100%; min-width: 0; padding: 14px; border: 1px solid var(--pe-line); border-radius: var(--pe-radius); background: var(--pe-surface); }
-.pw-editor-preview-panel { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 10px; width: 100%; min-width: 0; padding: 12px; border: 1px solid var(--pe-line); border-radius: var(--pe-radius); background: var(--pe-surface); }
 .pw-editor-section-head { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.pw-editor-preview-head { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .pw-editor .pw-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .pw-editor .pw-field > label { color: var(--pe-text); font-size: var(--pe-fs-s); font-weight: var(--pe-fw-semibold); }
 .pw-editor input[type="text"], .pw-editor select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px; padding: 9px 10px; border: 1px solid var(--pe-line); border-radius: calc(var(--pe-radius) * 0.8); background: var(--pe-surface); color: var(--pe-text); font: inherit; }
@@ -2779,12 +2858,30 @@ summary:focus-visible {
 .pw-vis-role { min-width: 0; color: var(--pe-muted); font-family: var(--pe-font-code); font-size: var(--pe-fs-xs); font-weight: 400; overflow-wrap: anywhere; }
 .pw-editor .pw-vis-section-row { margin-bottom: 3px; border-color: var(--pe-line); background: color-mix(in srgb, var(--pe-surface) 78%, transparent); }
 .pw-editor .pw-vis-section-row .pw-vis-name { font-weight: var(--pe-fw-semibold); }
-.pw-editor .pw-vis-row.is-highlighted { outline: 2px solid var(--pe-accent); outline-offset: -1px; background: color-mix(in srgb, var(--pe-accent) 11%, var(--pe-surface-2)); animation: pw-editor-locate 1.5s ease-out both; scroll-margin-block: 28px; }
-@keyframes pw-editor-locate {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--pe-accent) 56%, transparent); background: color-mix(in srgb, var(--pe-accent) 22%, var(--pe-surface-2)); }
-  48% { box-shadow: 0 0 0 5px transparent; }
-  100% { box-shadow: 0 0 0 0 transparent; background: color-mix(in srgb, var(--pe-accent) 11%, var(--pe-surface-2)); }
-}
+/* Order controls use native buttons and token-derived surfaces, not private theme styles. */
+.pw-order-toolbar { display: flex; min-width: 0; }
+.pw-order-reset { appearance: none; display: inline-flex; align-items: center; justify-content: center; min-height: 40px; max-width: 100%; padding: 8px 12px; border: 1px solid var(--pe-line); border-radius: calc(var(--pe-radius) * 0.8); background: var(--pe-surface-2); color: var(--pe-text); font: inherit; font-size: var(--pe-fs-s); font-weight: var(--pe-fw-semibold); line-height: 1.3; text-align: center; white-space: normal; cursor: pointer; transition: background-color 0.16s ease, border-color 0.16s ease; }
+.pw-order-reset:hover:not(:disabled), .pw-order-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--pe-accent) 11%, var(--pe-surface)); border-color: color-mix(in srgb, var(--pe-accent) 45%, var(--pe-line)); }
+.pw-order-reset:active:not(:disabled), .pw-order-btn:active:not(:disabled) { background: color-mix(in srgb, var(--pe-accent) 18%, var(--pe-surface)); }
+.pw-order-reset:focus-visible, .pw-order-btn:focus-visible { outline: 2px solid var(--pe-accent); outline-offset: 2px; }
+.pw-order-reset:disabled, .pw-order-btn:disabled { opacity: 0.38; cursor: default; }
+.pw-order-groups { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.pw-order-group { min-width: 0; overflow: clip; border: 1px solid var(--pe-line); border-radius: calc(var(--pe-radius) * 0.9); background: var(--pe-surface-2); }
+.pw-order-group-title { padding: 9px 11px; background: color-mix(in srgb, var(--pe-surface) 58%, transparent); }
+.pw-order-list { list-style: none; display: flex; flex-direction: column; gap: 0; min-width: 0; margin: 0; padding: 0; }
+.pw-order-row { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 52px; padding: 5px 6px 5px 4px; border-top: 1px solid var(--pe-line); color: var(--pe-text); background: transparent; transition: background-color 0.16s ease, opacity 0.16s ease; }
+.pw-order-row.is-hidden-tile { background: color-mix(in srgb, var(--pe-text) 3%, transparent); }
+.pw-order-row.is-dragging { opacity: 0.48; }
+.pw-order-row.is-drop-target { outline: 2px dashed var(--pe-accent); outline-offset: -2px; background: color-mix(in srgb, var(--pe-accent) 10%, var(--pe-surface-2)); }
+.pw-order-handle { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; min-height: 40px; border-radius: calc(var(--pe-radius) * 0.5); color: var(--pe-muted); font-family: var(--pe-font-code); font-size: var(--pe-fs-m); font-weight: 400; line-height: 1; letter-spacing: -0.12em; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pw-order-handle:hover { color: var(--pe-text); background: color-mix(in srgb, var(--pe-text) 8%, transparent); }
+.pw-order-handle:active { cursor: grabbing; }
+.pw-order-copy { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; }
+.pw-order-name { min-width: 0; color: var(--pe-text); font-size: var(--pe-fs-s); font-weight: var(--pe-fw-medium); line-height: 1.3; overflow-wrap: anywhere; }
+.pw-order-role { display: block; min-width: 0; color: var(--pe-muted); font-family: var(--pe-font-code); font-size: var(--pe-fs-xs); font-weight: 400; line-height: 1.3; overflow-wrap: anywhere; }
+.pw-order-hidden { flex: none; max-width: 7em; padding: 2px 6px; border-radius: var(--pe-radius); background: color-mix(in srgb, var(--pe-text) 9%, transparent); color: var(--pe-muted); font-size: var(--pe-fs-xs); font-weight: var(--pe-fw-medium); line-height: 1.3; text-align: center; }
+.pw-order-btn { appearance: none; flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--pe-line); border-radius: calc(var(--pe-radius) * 0.65); background: var(--pe-surface); color: var(--pe-text); font-family: var(--pe-font); font-size: var(--pe-fs-l); font-weight: var(--pe-fw-semibold); line-height: 1; cursor: pointer; transition: background-color 0.16s ease, border-color 0.16s ease; }
+.pw-order-live { margin: 0; min-height: 1.45em; color: var(--pe-muted); font-size: var(--pe-fs-s); line-height: 1.45; overflow-wrap: anywhere; }
 .pw-editor .pw-editor-advanced { min-width: 0; padding: 0; overflow: clip; border: 1px solid var(--pe-line); border-radius: var(--pe-radius); background: var(--pe-surface); }
 .pw-editor .pw-editor-advanced > summary { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; cursor: pointer; }
 .pw-editor .pw-editor-advanced > summary::marker { color: var(--pe-accent); }
@@ -2801,27 +2898,20 @@ summary:focus-visible {
 .pw-editor .pw-editor-row > label { display: flex; flex-direction: column; gap: 1px; min-width: 0; color: var(--pe-text); font-size: var(--pe-fs-s); font-weight: var(--pe-fw-semibold); overflow-wrap: anywhere; }
 .pw-map-name { color: var(--pe-text); }
 .pw-map-technical { display: block; min-width: 0; color: var(--pe-muted); font-family: var(--pe-font-code); font-size: var(--pe-fs-xs); font-weight: 400; overflow-wrap: anywhere; }
-.pw-preview-stage { width: 100%; min-width: 0; padding: 10px; border: 1px solid color-mix(in srgb, var(--pe-text) 10%, transparent); border-radius: calc(var(--pe-radius) * 0.9); background: color-mix(in srgb, var(--pe-text) 4%, var(--pe-surface-2)); }
-.pw-preview-stage > powerwalker-ups-card { display: block; width: 100%; min-width: 0; }
-.pw-editor-live { margin: 0; min-height: 1.45em; color: var(--pe-muted); font-size: var(--pe-fs-s); line-height: 1.45; overflow-wrap: anywhere; }
 /* Container queries follow the actual editor pane in HA, not the browser window. */
-@container (max-width: 840px) {
-  .pw-editor-layout { grid-template-columns: minmax(0, 1fr); }
-  .pw-editor-preview-panel { position: static; }
-}
 @container (max-width: 420px) {
-  .pw-editor-panel, .pw-editor-preview-panel { padding: 11px; }
+  .pw-editor-panel { padding: 11px; }
   .pw-mapping-content { padding: 0 10px 11px; }
-  .pw-advanced-title { font-size: var(--pe-fs-m); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pw-editor .pw-vis-row.is-highlighted { animation: none; }
-  .pw-editor * { scroll-behavior: auto; }
+  .pw-order-row { gap: 4px; padding-inline: 2px; }
+  .pw-order-handle { width: 32px; }
+  .pw-order-btn { width: 40px; }
 }
 @media (forced-colors: active) {
-  .pw-editor .pw-vis-row.is-highlighted { outline: 2px solid Highlight; background: Canvas; color: CanvasText; }
-  .pw-editor .pw-visibility-group, .pw-editor .pw-editor-advanced, .pw-editor .pw-mapping-group, .pw-editor-panel, .pw-editor-preview-panel, .pw-preview-stage { border-color: CanvasText; background: Canvas; }
+  .pw-editor .pw-visibility-group, .pw-editor .pw-editor-advanced, .pw-editor .pw-mapping-group, .pw-editor-panel, .pw-order-group, .pw-order-row, .pw-order-btn, .pw-order-reset { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .pw-editor .pw-vis-row:hover { background: Highlight; color: HighlightText; }
+  .pw-order-row.is-drop-target { outline-color: Highlight; background: Canvas; }
 }
+
 `;
 
 /* ------------------------------------------------------------------------- */
@@ -3025,7 +3115,6 @@ class PowerWalkerUpsCard extends HTMLElement {
     this._textCache = new Map();
     this._roleNodeSeq = 0;
     this._roleNodes = [];
-    this._editorPreview = false;
     this._temperatureHistory = PowerWalkerUpsCard._emptyTemperatureHistory("");
     this._tempHistoryRefreshMs = TEMP_HISTORY_REFRESH_MS;
     this._tempGraphSignature = "";
@@ -3067,6 +3156,7 @@ class PowerWalkerUpsCard extends HTMLElement {
       entities: Object.assign({}, this._config.entities),
       sections: Object.assign({}, this._config.sections),
       tiles: Object.assign({}, this._config.tiles),
+      tile_order: [...this._config.tile_order],
     });
   }
 
@@ -3108,7 +3198,6 @@ class PowerWalkerUpsCard extends HTMLElement {
     const button = createElement("button", className);
     button.setAttribute("type", "button");
     button.setAttribute("data-role", role);
-    if (TILE_BY_ID[role]) button.setAttribute("data-editor-tile", role);
     const head = createElement("span", "pw-tile-head");
     const nameEl = createElement("span", "pw-tile-name", displayRoleLabel(this._language || "en", role, 1));
     const iconEl = createIcon(icon, "pw-tile-icon");
@@ -3192,7 +3281,6 @@ class PowerWalkerUpsCard extends HTMLElement {
     const tile = createElement("button", "pw-tile pw-metric-tile pw-temp-tile");
     tile.setAttribute("type", "button");
     tile.setAttribute("data-role", "temperature");
-    tile.setAttribute("data-editor-tile", "temperature");
     tile.setAttribute("data-tone", "neutral");
     tile.setAttribute("data-state", "unavailable");
     tile.setAttribute("data-temp-points", "0");
@@ -3403,7 +3491,9 @@ class PowerWalkerUpsCard extends HTMLElement {
       phaseHeads: {},
       warningChips: {},
       alerts: {},
+      grids: {},
     };
+    this._batterySegmentsRendered = undefined;
     const lang = this._language || "en";
     const style = document.createElement("style");
     style.textContent = STYLES;
@@ -3495,13 +3585,13 @@ class PowerWalkerUpsCard extends HTMLElement {
     /* -------------------------- Main group --------------------------- */
     const mainSection = createElement("section", "pw-section pw-section-main");
     this._refs.sections.main = mainSection;
-    const visualGrid = createElement("div", "pw-visual-grid");
+    const visualGrid = createElement("div", "pw-tile-grid pw-visual-grid");
+    visualGrid.setAttribute("data-layout-group", "main");
 
     /* Load tile: WANAS Adaptive efficiency pattern, 24-tick segment gauge unchanged */
     const loadTile = createElement("button", "pw-load-tile");
     loadTile.setAttribute("type", "button");
     loadTile.setAttribute("data-role", "output_load_r");
-    loadTile.setAttribute("data-editor-tile", "output_load_r");
     const loadHead = createElement("span", "pw-tile-head");
     append(loadHead, createElement("span", "pw-tile-name", t(lang, "label.output_load")));
     const loadReading = createElement("span", "pw-load-reading");
@@ -3526,37 +3616,25 @@ class PowerWalkerUpsCard extends HTMLElement {
     this._refs.text.loadUnit = loadUnit;
     this._refs.text.loadWarning = loadWarningText;
 
-    /* Battery tile: real level drives the liquid height (no thresholds), waves are CSS-only */
+    /* Battery tile: exactly one HTML segment per displayed percentage point. */
     const batteryTile = createElement("button", "pw-battery-tile");
     batteryTile.setAttribute("type", "button");
     batteryTile.setAttribute("data-role", "battery_level");
-    batteryTile.setAttribute("data-editor-tile", "battery_level");
     batteryTile.setAttribute("data-tone", "neutral");
     batteryTile.setAttribute("data-state", "unavailable");
     batteryTile.setAttribute("data-empty", "true");
     batteryTile.setAttribute("data-level", "");
     batteryTile.setAttribute("data-fill-percent", "");
-    const batteryFill = createElement("span", "pw-battery-fill");
-    batteryFill.setAttribute("aria-hidden", "true");
-    const batteryLiquid = createElement("span", "pw-battery-liquid");
-    batteryLiquid.setAttribute("aria-hidden", "true");
-    const makeWave = (className, pathData, viewBox) => {
-      const wave = createElement("span", `pw-battery-wave ${className}`);
-      const svg = createSvgNode("svg", {
-        class: "pw-battery-wave-svg",
-        viewBox,
-        preserveAspectRatio: "none",
-        "aria-hidden": "true",
-        focusable: "false",
-      });
-      append(svg, createSvgNode("path", { d: pathData }));
-      append(wave, svg);
-      return wave;
-    };
-    const waveA = makeWave("pw-battery-wave-a", BATTERY_WAVE_PATH_A, BATTERY_WAVE_VIEWBOX_A);
-    const waveB = makeWave("pw-battery-wave-b", BATTERY_WAVE_PATH_B, BATTERY_WAVE_VIEWBOX_B);
-    append(batteryLiquid, waveA, waveB);
-    append(batteryFill, batteryLiquid);
+    const batteryMeter = createElement("span", "pw-battery-meter");
+    batteryMeter.setAttribute("aria-hidden", "true");
+    batteryMeter.setAttribute("data-state", "unavailable");
+    batteryMeter.setAttribute("data-tone", "neutral");
+    batteryMeter.setAttribute("data-fill-count", "");
+    const batterySegments = createElement("span", "pw-battery-segments");
+    for (let segmentIndex = 0; segmentIndex < 100; segmentIndex += 1) {
+      append(batterySegments, createElement("span", "pw-battery-segment"));
+    }
+    append(batteryMeter, batterySegments);
     const batteryHead = createElement("span", "pw-tile-head");
     append(batteryHead, createIcon("mdi:battery-high", "pw-tile-icon"), createElement("span", "pw-tile-name", t(lang, "label.battery_short")));
     const batteryMain = createElement("span", "pw-battery-main");
@@ -3568,15 +3646,12 @@ class PowerWalkerUpsCard extends HTMLElement {
     const batteryStatusText = createElement("span", "pw-battery-status-text", UNKNOWN_VALUE);
     append(batteryStatusBox, createElement("span", "pw-status-dot"), batteryStatusText);
     append(batteryMain, batteryReading, batteryStatusBox);
-    append(batteryTile, batteryFill, batteryHead, batteryMain);
+    append(batteryTile, batteryHead, batteryMain, batteryMeter);
     batteryTile.addEventListener("click", this._onRoleClick);
     this._registerRoleNode("battery_level", batteryTile, batteryValue, true, batteryUnit);
     this._refs.node.batteryTile = batteryTile;
-    this._refs.node.batteryFill = batteryFill;
-    this._refs.node.batteryVisual = batteryLiquid;
-    this._refs.node.batteryLiquid = batteryLiquid;
-    this._refs.node.batteryWaveA = waveA;
-    this._refs.node.batteryWaveB = waveB;
+    this._refs.node.batteryMeter = batteryMeter;
+    this._refs.node.batterySegments = batterySegments;
     this._refs.node.batteryStatusBox = batteryStatusBox;
     this._refs.text.batteryValue = batteryValue;
     this._refs.text.batteryUnit = batteryUnit;
@@ -3586,7 +3661,6 @@ class PowerWalkerUpsCard extends HTMLElement {
     const runtimeTile = createElement("button", "pw-runtime-tile");
     runtimeTile.setAttribute("type", "button");
     runtimeTile.setAttribute("data-role", "battery_runtime");
-    runtimeTile.setAttribute("data-editor-tile", "battery_runtime");
     const runtimeHead = createElement("span", "pw-tile-head");
     append(runtimeHead, createIcon("mdi:timer-outline", "pw-tile-icon"), createElement("span", "pw-tile-name", t(lang, "label.battery_runtime")));
     const runtimeClock = createElement("span", "pw-runtime-clock");
@@ -3619,31 +3693,28 @@ class PowerWalkerUpsCard extends HTMLElement {
 
     append(visualGrid, loadTile, batteryTile, runtimeTile);
     append(mainSection, visualGrid);
+    this._refs.grids.main = visualGrid;
 
     /* ----------------------- Electrical group ----------------------- */
     const electricalSection = createElement("section", "pw-section pw-section-electrical");
     this._refs.sections.electrical = electricalSection;
 
-    const primaryGrid = createElement("div", "pw-primary-grid");
+    const electricalGrid = createElement("div", "pw-tile-grid pw-electrical-grid");
+    electricalGrid.setAttribute("data-layout-group", "electrical");
     append(
-      primaryGrid,
+      electricalGrid,
       this._makeRoleTile("input_voltage_r", "mdi:transmission-tower"),
       this._makeRoleTile("output_voltage_r", "mdi:flash"),
       this._makeRoleTile("output_real_power_r", "mdi:flash-outline"),
-      this._makeRoleTile("output_apparent_power_r", "mdi:flash")
-    );
-    append(electricalSection, primaryGrid);
-
-    const secondaryGrid = createElement("div", "pw-secondary-grid");
-    append(
-      secondaryGrid,
+      this._makeRoleTile("output_apparent_power_r", "mdi:flash"),
       this._makeRoleTile("input_frequency", "mdi:sine-wave"),
       this._makeRoleTile("bypass_frequency", "mdi:sine-wave"),
       this._makeRoleTile("output_current_r", "mdi:current-ac"),
       this._makeRoleTile("bypass_voltage", "mdi:flash-outline"),
       this._makeTemperatureTile()
     );
-    append(electricalSection, secondaryGrid);
+    append(electricalSection, electricalGrid);
+    this._refs.grids.electrical = electricalGrid;
 
     /* Conditional multi-phase table (hidden for single-phase devices) */
     const phasesBox = createElement("div", "pw-phases");
@@ -3686,7 +3757,8 @@ class PowerWalkerUpsCard extends HTMLElement {
     /* ------------------------- Battery group ------------------------ */
     const batterySection = createElement("section", "pw-section pw-section-battery");
     this._refs.sections.battery = batterySection;
-    const batteryDetailsGrid = createElement("div", "pw-battery-details-grid");
+    const batteryDetailsGrid = createElement("div", "pw-tile-grid pw-battery-details-grid");
+    batteryDetailsGrid.setAttribute("data-layout-group", "battery");
     append(
       batteryDetailsGrid,
       this._makeRoleTile("battery_test_result", "mdi:battery-check", { testResult: true }),
@@ -3694,13 +3766,13 @@ class PowerWalkerUpsCard extends HTMLElement {
       this._makeRoleTile("battery_voltage_negative", "mdi:battery-minus")
     );
     append(batterySection, batteryDetailsGrid);
+    this._refs.grids.battery = batteryDetailsGrid;
 
     /* --------------- Diagnostics: terminal report, collapsed by default ---------------- */
     const diagnosticsSection = createElement("section", "pw-section pw-section-diagnostics");
     this._refs.sections.diagnostics = diagnosticsSection;
     const diagDetails = document.createElement("details");
     diagDetails.setAttribute("class", "pw-diagnostics");
-    diagDetails.setAttribute("data-editor-tile", "diagnostics");
     const diagSummary = document.createElement("summary");
     diagSummary.setAttribute("class", "pw-diag-summary");
     const diagPrompt = createElement("span", "pw-terminal-prompt", ">_");
@@ -3777,6 +3849,40 @@ class PowerWalkerUpsCard extends HTMLElement {
     this.dispatchEvent(event);
   }
 
+  _applyTileOrder() {
+    const refs = this._refs;
+    if (!refs || !refs.grids || !this._config) return;
+    for (const group of LAYOUT_GROUPS) {
+      const grid = refs.grids[group.key];
+      if (!grid) continue;
+      const orderedNodes = this._config.tile_order
+        .filter((id) => TILE_BY_ID[id] && TILE_BY_ID[id].section === group.key)
+        .map((id) => refs.node[TILE_BY_ID[id].ref || `${id}Tile`])
+        .filter(Boolean);
+      const current = Array.from(grid.children || []);
+      if (current.length === orderedNodes.length && current.every((node, index) => node === orderedNodes[index])) continue;
+      while (grid.firstChild) grid.removeChild(grid.firstChild);
+      for (const node of orderedNodes) append(grid, node);
+    }
+  }
+
+  _applyBatterySegments(view) {
+    const refs = this._refs;
+    if (!refs || !refs.node.batteryMeter || !refs.node.batterySegments || !view) return;
+    const available = Boolean(view.battery.available && view.battery.pct !== null);
+    const count = available ? Math.round(view.battery.pct) : null;
+    if (this._batterySegmentsRendered !== count) {
+      const segments = refs.node.batterySegments.children || [];
+      for (let index = 0; index < segments.length; index += 1) {
+        toggleClass(segments[index], "is-filled", count !== null && index < count);
+      }
+      this._batterySegmentsRendered = count;
+    }
+    setAttr(refs.node.batteryMeter, "data-state", available ? "available" : "unavailable");
+    setAttr(refs.node.batteryMeter, "data-tone", view.battery.tone);
+    setAttr(refs.node.batteryMeter, "data-fill-count", count === null ? "" : String(count));
+  }
+
   _updateView() {
     if (!this._built || !this._config) return;
     const lang = this._language || "en";
@@ -3794,6 +3900,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     this._updateText("workStatus", view.workMode.label);
     setAttr(refs.node.workStatus, "aria-label", t(lang, "hero.mode", { value: view.workMode.label }));
 
+    this._applyTileOrder();
     toggleHidden(refs.node.setup, !view.noEntities);
     toggleHidden(refs.node.content, view.noEntities);
     if (view.noEntities) {
@@ -3849,11 +3956,11 @@ class PowerWalkerUpsCard extends HTMLElement {
         setNodeText(entry.unitEl, info.unitText);
       }
       const hasState = Boolean(info.stateObj);
-      setButtonEnabled(entry.button, hasState || this._editorPreview);
+      setButtonEnabled(entry.button, hasState);
       setAttr(entry.button, "data-entity", hasState ? info.entityId : "");
       setAttr(entry.button, "data-state", info.available ? "ok" : info.status);
       const label = displayRoleLabel(lang, entry.role, view.phaseCount);
-      const action = this._editorPreview ? t(lang, "editor.preview_aria", { label }) : (t(lang, "aria.open", { label }) + `: ${displayText}`);
+      const action = t(lang, "aria.open", { label }) + `: ${displayText}`;
       setAttr(entry.button, "aria-label", action);
     }
 
@@ -3878,27 +3985,24 @@ class PowerWalkerUpsCard extends HTMLElement {
     setAttr(refs.node.loadGauge, "data-active-ticks", String(view.load.activeTicks));
     toggleHidden(refs.node.loadWarning, !view.load.warning);
     this._updateText("loadWarning", view.load.warningLabel);
-    setAttr(refs.node.loadTile, "aria-label", this._editorPreview
-      ? t(lang, "editor.preview_aria", { label: displayRoleLabel(lang, "output_load_r", view.phaseCount) })
-      : t(lang, "aria.load", { value: view.load.text }));
+    setAttr(refs.node.loadTile, "aria-label", t(lang, "aria.load", { value: view.load.text }));
 
-    /* Battery tile: liquid height equals the real percentage; unavailable stays a dash and is not animated */
+    /* Battery tile: displayed integer percentage and filled segment count use the same rounding. */
     setAttr(refs.node.batteryTile, "data-tone", view.battery.tone);
     setAttr(refs.node.batteryTile, "data-state", view.battery.available ? "ok" : "unavailable");
-    const batteryPct = view.battery.pct;
-    const batteryEmpty = batteryPct === null || batteryPct <= 0;
+    const batteryPct = view.battery.available ? view.battery.pct : null;
+    const batteryCount = batteryPct === null ? null : Math.round(batteryPct);
     setAttr(refs.node.batteryTile, "data-level", view.battery.level === null ? "" : String(view.battery.level));
     setAttr(refs.node.batteryTile, "data-fill-percent", batteryPct === null ? "" : String(batteryPct));
-    setAttr(refs.node.batteryTile, "data-empty", String(batteryEmpty));
-    setStyleProperty(refs.node.batteryLiquid, "height", `${batteryPct === null ? 0 : batteryPct}%`);
+    setAttr(refs.node.batteryTile, "data-fill-count", batteryCount === null ? "" : String(batteryCount));
+    setAttr(refs.node.batteryTile, "data-empty", String(batteryCount === 0));
+    this._applyBatterySegments(view);
     this._updateText("batteryValue", view.battery.valueText);
     this._updateText("batteryUnit", view.battery.unitText);
     toggleHidden(refs.text.batteryUnit, !view.battery.unitText);
     this._updateText("batteryStatus", view.battery.statusDescription);
     setAttr(refs.node.batteryStatusBox, "data-tone", view.battery.statusTone);
-    setAttr(refs.node.batteryTile, "aria-label", this._editorPreview
-      ? t(lang, "editor.preview_aria", { label: displayRoleLabel(lang, "battery_level", view.phaseCount) })
-      : t(lang, "aria.battery", { value: view.battery.text }));
+    setAttr(refs.node.batteryTile, "aria-label", t(lang, "aria.battery", { value: view.battery.text }));
 
     /* Runtime: HH:MM:SS or a dash, never a fabricated 00:00:00 */
     const runtimeClockOk = Boolean(view.runtime.clock && view.runtime.clock.available);
@@ -3912,9 +4016,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     } else {
       this._updateText("runtimeEmpty", UNKNOWN_VALUE);
     }
-    setAttr(refs.node.runtimeTile, "aria-label", this._editorPreview
-      ? t(lang, "editor.preview_aria", { label: displayRoleLabel(lang, "battery_runtime", view.phaseCount) })
-      : `${t(lang, "label.battery_runtime")}: ${view.runtime.clockText}`);
+    setAttr(refs.node.runtimeTile, "aria-label", `${t(lang, "label.battery_runtime")}: ${view.runtime.clockText}`);
 
     /* Temperature tile and sparkline: compact history, colour reflects only the battery test result */
     const tempInfo = view.roleData.temperature;
@@ -3922,13 +4024,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     setAttr(refs.node.tempTile, "data-state", view.temperatureStatus.available ? "ok" : "unavailable");
     setAttr(refs.node.tempTile, "data-chart-tone", view.batteryTest.tone);
     this._renderTemperatureGraph(view);
-    setAttr(
-      refs.node.tempTile,
-      "aria-label",
-      this._editorPreview
-        ? t(lang, "editor.preview_aria", { label: displayRoleLabel(lang, "temperature", view.phaseCount) })
-        : `${displayRoleLabel(lang, "temperature", view.phaseCount)}: ${tempInfo.text}`
-    );
+    setAttr(refs.node.tempTile, "aria-label", `${displayRoleLabel(lang, "temperature", view.phaseCount)}: ${tempInfo.text}`);
     this._ensureTemperatureHistory(view);
 
     /* Multi-phase table */
@@ -3984,10 +4080,14 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     this._deviceSignature = "";
     this._datalist = null;
     this._datalistSignature = "";
-    this._preview = null;
-    this._previewLive = null;
-    this._selectedTarget = null;
-    this._onPreviewClick = (event) => this._handlePreviewClick(event);
+    this._orderGroupsContainer = null;
+    this._orderReset = null;
+    this._orderLive = null;
+    this._orderButtons = {};
+    this._orderRows = {};
+    this._orderSignature = "";
+    this._draggedTile = null;
+    this._dragOverTile = null;
   }
 
   setConfig(config) {
@@ -4007,7 +4107,6 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     if (!this._built) this._build();
     this._updateDeviceOptions();
     this._updateDatalist();
-    this._syncPreview();
   }
 
   get hass() {
@@ -4029,15 +4128,22 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     this._visibilityRows = {};
     this._sectionRows = {};
     this._mappingGroups = {};
+    this._orderGroupsContainer = null;
+    this._orderReset = null;
+    this._orderLive = null;
+    this._orderButtons = {};
+    this._orderRows = {};
+    this._orderSignature = "";
+    this._draggedTile = null;
+    this._dragOverTile = null;
     this._deviceSignature = "";
     this._datalistSignature = "";
 
     const shell = createElement("div", "pw-editor");
     append(shell, createElement("h3", "", t(lang, "editor.title")));
-    const layout = createElement("div", "pw-editor-layout");
     const controls = createElement("div", "pw-editor-controls");
 
-    /* Primary view: only essentials and explicit presentation controls. */
+    /* Home Assistant supplies the only card preview. This editor contains controls only. */
     const basic = createElement("section", "pw-editor-panel pw-editor-basic");
     append(basic, createElement("h4", "", t(lang, "editor.basic_title")));
     const nameField = createElement("div", "pw-field");
@@ -4139,6 +4245,33 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     append(visibility, groups);
     append(controls, visibility);
 
+    /* Ordering stays inside layout groups; controls work for visible and hidden tiles. */
+    const order = createElement("section", "pw-editor-panel pw-editor-order");
+    order.setAttribute("aria-labelledby", "pw-editor-order-title");
+    const orderHead = createElement("div", "pw-editor-section-head");
+    const orderTitle = createElement("h4", "", t(lang, "editor.order_title"));
+    orderTitle.setAttribute("id", "pw-editor-order-title");
+    append(orderHead, orderTitle, createElement("p", "pw-hint", t(lang, "editor.order_hint")));
+    append(order, orderHead);
+    const toolbar = createElement("div", "pw-order-toolbar");
+    const reset = createElement("button", "pw-order-reset", t(lang, "editor.order_reset"));
+    reset.setAttribute("type", "button");
+    reset.setAttribute("data-order-reset", "");
+    reset.addEventListener("click", () => this._resetTileOrder());
+    append(toolbar, reset);
+    append(order, toolbar);
+    const orderGroups = createElement("div", "pw-order-groups");
+    append(order, orderGroups);
+    const live = createElement("p", "pw-order-live", "");
+    live.setAttribute("role", "status");
+    live.setAttribute("aria-live", "polite");
+    live.setAttribute("aria-atomic", "true");
+    append(order, live);
+    append(controls, order);
+    this._orderGroupsContainer = orderGroups;
+    this._orderReset = reset;
+    this._orderLive = live;
+
     /* Advanced mapping is complete but does not dominate the default view. */
     const advanced = document.createElement("details");
     advanced.setAttribute("class", "pw-editor-advanced");
@@ -4165,8 +4298,8 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
         const row = createElement("div", "pw-editor-row");
         row.setAttribute("data-mapping-role", role);
         const label = document.createElement("label");
-        label.setAttribute("for", `pw-editor-${role}`);
         const inputId = `pw-editor-${role}`;
+        label.setAttribute("for", inputId);
         append(
           label,
           createElement("span", "pw-map-name", displayRoleLabel(lang, role, 1)),
@@ -4198,48 +4331,17 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     append(controls, datalist);
     this._datalist = datalist;
 
-    /* Live read-only card preview on the right. */
-    const previewPanel = document.createElement("aside");
-    previewPanel.setAttribute("class", "pw-editor-preview-panel");
-    previewPanel.setAttribute("aria-labelledby", "pw-editor-preview-title");
-    const previewHead = createElement("div", "pw-editor-preview-head");
-    const previewTitle = createElement("h4", "", t(lang, "editor.preview_title"));
-    previewTitle.setAttribute("id", "pw-editor-preview-title");
-    append(previewHead, previewTitle, createElement("p", "pw-hint", t(lang, "editor.preview_hint")));
-    const previewStage = createElement("div", "pw-preview-stage");
-    previewStage.setAttribute("role", "group");
-    previewStage.setAttribute("aria-label", t(lang, "editor.preview_label"));
-    const preview = document.createElement("powerwalker-ups-card");
-    preview.setAttribute("id", "pw-editor-preview");
-    preview.setAttribute("data-editor-preview", "true");
-    preview._editorPreview = true;
-    preview.addEventListener("click", this._onPreviewClick, true);
-    append(previewStage, preview);
-    const live = createElement("p", "pw-editor-live", "");
-    live.setAttribute("role", "status");
-    live.setAttribute("aria-live", "polite");
-    live.setAttribute("aria-atomic", "true");
-    append(previewPanel, previewHead, previewStage, live);
-    this._preview = preview;
-    this._previewLive = live;
-
-    append(layout, controls, previewPanel);
-    append(shell, layout);
+    append(shell, controls);
     this.shadowRoot.appendChild(shell);
     this._built = true;
   }
 
   _rebuild() {
-    const selected = this._selectedTarget;
     this._built = false;
-    this._selectedTarget = null;
     this._build();
     if (this._config) this._fill();
     this._updateDeviceOptions();
     this._updateDatalist();
-    if (selected && this._visibilityRows[selected]) {
-      this._selectTarget(selected, { scroll: false, focus: false, announce: false });
-    }
   }
 
   _fill() {
@@ -4260,108 +4362,223 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
       if (!input) continue;
       input.value = (this._config.entities && this._config.entities[role]) || "";
     }
-    this._syncPreview();
+    this._syncOrderRows();
   }
 
-  _previewConfig() {
-    const sections = {};
-    for (const section of SECTIONS) sections[section] = true;
-    const tiles = {};
-    for (const tile of TILE_IDS) tiles[tile] = true;
-    // Stable property order keeps semantic equality stable when visibility changes.
-    return {
-      type: `custom:${CARD_TYPE}`,
-      name: this._config.name || "",
-      device_id: this._config.device_id || "",
-      entities: Object.assign({}, this._config.entities),
-      sections,
-      tiles,
-    };
+  _tileEffectivelyHidden(tileId) {
+    const definition = TILE_BY_ID[tileId];
+    return Boolean(definition && (this._config.tiles[tileId] === false || this._config.sections[definition.section] === false));
   }
 
-  _syncPreview() {
-    if (!this._built || !this._preview || !this._config) return;
-    this._preview._editorPreview = true;
-    this._preview.setConfig(this._previewConfig());
-    if (this._hass) this._preview.hass = this._hass;
-    this._applyPreviewDecorations();
+  _updateOrderResetState() {
+    if (!this._orderReset || !this._config) return;
+    setButtonEnabled(this._orderReset, JSON.stringify(this._config.tile_order) !== JSON.stringify(DEFAULT_TILE_ORDER));
   }
 
-  _applyPreviewDecorations() {
-    const root = this._preview && this._preview.shadowRoot;
-    if (!root || typeof root.querySelectorAll !== "function" || !this._config) return;
-    for (const tile of TILE_DEFINITIONS) {
-      const node = root.querySelector(`[data-editor-tile="${tile.id}"]`);
-      if (!node) continue;
-      const visible = this._config.tiles[tile.id] !== false && this._config.sections[tile.section] !== false;
-      toggleClass(node, "pw-editor-tile-hidden", !visible);
-      toggleClass(node, "pw-editor-tile-selected", this._selectedTarget === tile.id);
-      setAttr(node, "data-editor-hidden", visible ? "false" : "true");
+  _syncOrderRows() {
+    if (!this._built || !this._orderGroupsContainer || !this._config) return;
+    const lang = this._language || "en";
+    const hiddenSignature = TILE_IDS.map((id) => [id, this._tileEffectivelyHidden(id)]);
+    const signature = JSON.stringify([lang, this._config.tile_order, hiddenSignature]);
+    if (signature === this._orderSignature && this._orderGroupsContainer.children.length) {
+      this._updateOrderResetState();
+      return;
     }
-    const diagnostics = root.querySelector('[data-editor-tile="diagnostics"]');
-    if (diagnostics) {
-      const visible = this._config.sections.diagnostics !== false;
-      toggleClass(diagnostics, "pw-editor-tile-hidden", !visible);
-      toggleClass(diagnostics, "pw-editor-tile-selected", this._selectedTarget === "diagnostics");
-      setAttr(diagnostics, "data-editor-hidden", visible ? "false" : "true");
+    this._orderSignature = signature;
+    this._orderButtons = {};
+    this._orderRows = {};
+    this._draggedTile = null;
+    this._dragOverTile = null;
+    const container = this._orderGroupsContainer;
+    while (container.firstChild) container.removeChild(container.firstChild);
+
+    for (const group of LAYOUT_GROUPS) {
+      const section = createElement("section", "pw-order-group");
+      section.setAttribute("data-order-group", group.key);
+      const headingId = `pw-order-group-${group.key}`;
+      const heading = createElement("h5", "pw-order-group-title", t(lang, `editor.order_group_${group.key}`));
+      heading.setAttribute("id", headingId);
+      const list = createElement("ol", "pw-order-list");
+      list.setAttribute("aria-labelledby", headingId);
+      const ids = this._config.tile_order.filter((id) => group.ids.includes(id));
+      for (const id of ids) {
+        const label = displayRoleLabel(lang, id, 1);
+        const row = createElement("li", `pw-order-row${this._tileEffectivelyHidden(id) ? " is-hidden-tile" : ""}`);
+        row.setAttribute("data-order-tile", id);
+        const handle = createElement("span", "pw-order-handle", "⋮⋮");
+        handle.setAttribute("draggable", "true");
+        handle.setAttribute("aria-hidden", "true");
+        handle.setAttribute("title", t(lang, "editor.order_drag", { label }));
+        handle.addEventListener("dragstart", (event) => this._handleDragStart(event, id, row, handle));
+        handle.addEventListener("dragend", () => this._finishDrag());
+        const copy = createElement("span", "pw-order-copy");
+        append(copy, createElement("span", "pw-order-name", label), createElement("code", "pw-order-role", id));
+        append(row, handle, copy);
+        if (this._tileEffectivelyHidden(id)) {
+          append(row, createElement("span", "pw-order-hidden", t(lang, "editor.order_hidden")));
+        }
+        const makeButton = (direction, glyph) => {
+          const button = createElement("button", `pw-order-btn pw-order-${direction}`, glyph);
+          button.setAttribute("type", "button");
+          button.setAttribute("data-order-action", direction);
+          button.setAttribute("data-order-tile", id);
+          button.setAttribute("aria-label", t(lang, direction === "up" ? "editor.order_up" : "editor.order_down", { label }));
+          button.addEventListener("click", () => this._moveTile(id, direction));
+          return button;
+        };
+        const up = makeButton("up", "↑");
+        const down = makeButton("down", "↓");
+        setButtonEnabled(up, moveTileInOrder(this._config.tile_order, id, "up") !== null);
+        setButtonEnabled(down, moveTileInOrder(this._config.tile_order, id, "down") !== null);
+        append(row, up, down);
+        row.addEventListener("dragover", (event) => this._handleDragOver(event, id, row));
+        row.addEventListener("dragleave", (event) => this._handleDragLeave(event, id, row));
+        row.addEventListener("drop", (event) => this._handleDrop(event, id));
+        append(list, row);
+        this._orderRows[id] = row;
+        this._orderButtons[id] = { up, down, handle };
+      }
+      append(section, heading, list);
+      append(container, section);
     }
+    this._updateOrderResetState();
   }
 
-  _handlePreviewClick(event) {
-    const path = event && typeof event.composedPath === "function" ? event.composedPath() : [];
-    let tileNode = null;
-    for (const candidate of path) {
-      if (candidate && candidate.nodeType === 1 && typeof candidate.hasAttribute === "function" && candidate.hasAttribute("data-editor-tile")) {
-        tileNode = candidate;
-        break;
+  _clearDragDecorations() {
+    for (const row of Object.values(this._orderRows)) {
+      toggleClass(row, "is-dragging", false);
+      toggleClass(row, "is-drop-target", false);
+    }
+    this._dragOverTile = null;
+  }
+
+  _finishDrag() {
+    this._draggedTile = null;
+    this._clearDragDecorations();
+  }
+
+  _handleDragStart(event, tileId, row, handle) {
+    if (!this._config || !TILE_BY_ID[tileId]) return;
+    this._draggedTile = tileId;
+    this._clearDragDecorations();
+    toggleClass(row, "is-dragging", true);
+    if (event && event.dataTransfer) {
+      try {
+        event.dataTransfer.effectAllowed = "move";
+        if (typeof event.dataTransfer.setData === "function") event.dataTransfer.setData("text/plain", tileId);
+      } catch (_err) {
+        // Some synthetic or restricted drag sources expose a read-only DataTransfer.
       }
     }
-    if (!tileNode && event && event.target && typeof event.target.closest === "function") {
-      tileNode = event.target.closest("[data-editor-tile]");
+    setAttr(handle, "title", t(this._language || "en", "editor.order_drag", { label: displayRoleLabel(this._language || "en", tileId, 1) }));
+  }
+
+  _canDrop(tileId) {
+    return Boolean(this._draggedTile && swapTilesForDrop(this._config.tile_order, this._draggedTile, tileId));
+  }
+
+  _handleDragOver(event, tileId, row) {
+    if (!this._config || !this._canDrop(tileId)) return;
+    if (event && typeof event.preventDefault === "function") event.preventDefault();
+    if (event && event.dataTransfer) {
+      try { event.dataTransfer.dropEffect = "move"; } catch (_err) { /* read-only synthetic DataTransfer */ }
     }
-    if (!tileNode) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (typeof event.stopImmediatePropagation === "function") event.stopImmediatePropagation();
-    const target = tileNode.getAttribute("data-editor-tile");
-    if (target) this._navigateTo(target);
+    if (this._dragOverTile !== tileId) {
+      if (this._dragOverTile && this._orderRows[this._dragOverTile]) toggleClass(this._orderRows[this._dragOverTile], "is-drop-target", false);
+      this._dragOverTile = tileId;
+      toggleClass(row, "is-drop-target", true);
+    }
   }
 
-  _navigateTo(target) {
-    return this._selectTarget(target, { scroll: true, focus: true, announce: true });
+  _handleDragLeave(event, tileId, row) {
+    if (event && event.relatedTarget && typeof row.contains === "function" && row.contains(event.relatedTarget)) return;
+    toggleClass(row, "is-drop-target", false);
+    if (this._dragOverTile === tileId) this._dragOverTile = null;
   }
 
-  _selectTarget(target, options = {}) {
-    const row = this._visibilityRows[target];
-    if (!row) return false;
+  _handleDrop(event, targetId) {
+    if (!this._config) return;
+    let source = this._draggedTile;
+    if (!source && event && event.dataTransfer && typeof event.dataTransfer.getData === "function") {
+      try { source = event.dataTransfer.getData("text/plain"); } catch (_err) { source = null; }
+    }
+    const nextOrder = source ? swapTilesForDrop(this._config.tile_order, source, targetId) : null;
+    if (!nextOrder) return;
+    if (event && typeof event.preventDefault === "function") event.preventDefault();
+    this._finishDrag();
+    this._commitTileOrder(nextOrder, { focusTile: source, preferredAction: null, announce: true });
+  }
+
+  _cloneCurrentConfig() {
+    return Object.assign({}, this._config, {
+      entities: Object.assign({}, this._config.entities),
+      sections: Object.assign({}, this._config.sections),
+      tiles: Object.assign({}, this._config.tiles),
+      tile_order: [...this._config.tile_order],
+    });
+  }
+
+  _announceOrder(tileId, order) {
+    if (!this._orderLive) return;
     const lang = this._language || "en";
-    for (const candidate of Object.values(this._visibilityRows)) {
-      toggleClass(candidate, "is-highlighted", false);
+    const groupKey = TILE_BY_ID[tileId].section;
+    const groupIds = order.filter((id) => TILE_BY_ID[id] && TILE_BY_ID[id].section === groupKey);
+    this._orderLive.textContent = t(lang, "editor.order_position", {
+      label: displayRoleLabel(lang, tileId, 1),
+      position: groupIds.indexOf(tileId) + 1,
+      total: groupIds.length,
+    });
+  }
+
+  _commitTileOrder(nextOrder, options = {}) {
+    if (!this._config || !Array.isArray(nextOrder) || JSON.stringify(nextOrder) === JSON.stringify(this._config.tile_order)) return;
+    const next = this._cloneCurrentConfig();
+    next.tile_order = [...nextOrder];
+    this._config = next;
+    this._syncOrderRows();
+    if (options.focusTile) {
+      const buttons = this._orderButtons[options.focusTile];
+      if (buttons) {
+        let target = options.preferredAction ? buttons[options.preferredAction] : null;
+        if (!target || target.disabled) target = !buttons.up.disabled ? buttons.up : (!buttons.down.disabled ? buttons.down : null);
+        if (target && typeof target.focus === "function") target.focus({ preventScroll: true });
+      }
     }
-    this._selectedTarget = target;
-    const tile = TILE_BY_ID[target];
-    const groupKey = target === "diagnostics" ? "diagnostics" : tile.group;
-    const group = this._visibilityGroups[groupKey];
-    if (group) {
-      group.open = true;
-      group.setAttribute("open", "");
-    }
-    toggleClass(row, "is-highlighted", true);
-    if (options.scroll !== false && typeof row.scrollIntoView === "function") {
-      const reduced = typeof window !== "undefined" && typeof window.matchMedia === "function" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      row.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center", inline: "nearest" });
-    }
-    const control = target === "diagnostics" ? this._sectionChecks.diagnostics : this._tileChecks[target];
-    if (options.focus !== false && control && typeof control.focus === "function") {
-      control.focus({ preventScroll: true });
-    }
-    if (options.announce !== false && this._previewLive) {
-      const readable = target === "diagnostics" ? t(lang, "section.diagnostics") : displayRoleLabel(lang, target, 1);
-      this._previewLive.textContent = t(lang, "editor.nav_announce", { label: readable });
-    }
-    this._applyPreviewDecorations();
-    return true;
+    if (options.announce) this._announceOrder(options.focusTile, next.tile_order);
+    this._emitConfig(next);
+  }
+
+  _moveTile(tileId, direction) {
+    if (!this._config) return;
+    const nextOrder = moveTileInOrder(this._config.tile_order, tileId, direction);
+    if (!nextOrder) return;
+    this._commitTileOrder(nextOrder, { focusTile: tileId, preferredAction: direction, announce: true });
+  }
+
+  _resetTileOrder() {
+    if (!this._config || JSON.stringify(this._config.tile_order) === JSON.stringify(DEFAULT_TILE_ORDER)) return;
+    const next = this._cloneCurrentConfig();
+    next.tile_order = [...DEFAULT_TILE_ORDER];
+    this._config = next;
+    this._syncOrderRows();
+    if (this._orderLive) this._orderLive.textContent = t(this._language || "en", "editor.order_reset_done");
+    if (this._orderReset && typeof this._orderReset.focus === "function") this._orderReset.focus({ preventScroll: true });
+    this._emitConfig(next);
+  }
+
+  _emitConfig(next) {
+    const config = Object.assign({}, next, {
+      entities: Object.assign({}, next.entities),
+      sections: Object.assign({}, next.sections),
+      tiles: Object.assign({}, next.tiles),
+      tile_order: [...next.tile_order],
+    });
+    const event = new CustomEvent("config-changed", {
+      detail: { config },
+      bubbles: true,
+      composed: true,
+    });
+    this.dispatchEvent(event);
   }
 
   _updateDeviceOptions() {
@@ -4410,13 +4627,9 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
 
   _handleChange() {
     if (!this._config) return;
-    const next = Object.assign({}, this._config, {
-      type: `custom:${CARD_TYPE}`,
-      name: this._nameInput ? this._nameInput.value.trim() : this._config.name,
-      entities: Object.assign({}, this._config.entities),
-      sections: Object.assign({}, this._config.sections),
-      tiles: Object.assign({}, this._config.tiles),
-    });
+    const next = this._cloneCurrentConfig();
+    next.type = `custom:${CARD_TYPE}`;
+    if (this._nameInput) next.name = this._nameInput.value.trim();
     const deviceId = this._deviceSelect ? String(this._deviceSelect.value || "").trim() : (this._config.device_id || "");
     if (deviceId) next.device_id = deviceId;
     else delete next.device_id;
@@ -4436,19 +4649,8 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
       if (checkbox) next.tiles[tile] = Boolean(checkbox.checked);
     }
     this._config = next;
-    this._syncPreview();
-    const event = new CustomEvent("config-changed", {
-      detail: {
-        config: Object.assign({}, next, {
-          entities: Object.assign({}, next.entities),
-          sections: Object.assign({}, next.sections),
-          tiles: Object.assign({}, next.tiles),
-        }),
-      },
-      bubbles: true,
-      composed: true,
-    });
-    this.dispatchEvent(event);
+    this._syncOrderRows();
+    this._emitConfig(next);
   }
 }
 /* Strings with a missing translation are treated as test failures in the harness. */
@@ -4462,10 +4664,6 @@ const INTERNALS = {
   TEMP_BUCKET_MS,
   TEMP_HISTORY_WINDOW_MS,
   TEMP_HISTORY_REFRESH_MS,
-  BATTERY_WAVE_PATH_A,
-  BATTERY_WAVE_PATH_B,
-  BATTERY_WAVE_VIEWBOX_A,
-  BATTERY_WAVE_VIEWBOX_B,
   BATTERY_TEST_DATE_ATTRS,
   DEFAULT_ENTITIES,
   ROLE_GROUPS,
@@ -4473,7 +4671,14 @@ const INTERNALS = {
   TILE_DEFINITIONS,
   TILE_IDS,
   TILE_BY_ID,
+  LAYOUT_GROUPS,
+  DEFAULT_TILE_ORDER,
   VISIBILITY_GROUPS,
+  tileSpan,
+  normalizeTileOrder,
+  layoutRows,
+  moveTileInOrder,
+  swapTilesForDrop,
   WARNING_ROLES,
   INFO_WARNINGS,
   SECTIONS,
