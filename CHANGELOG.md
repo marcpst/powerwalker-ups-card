@@ -2,6 +2,27 @@
 
 Wszystkie istotne zmiany w projekcie są dokumentowane w tym pliku. Format oparty na Keep a Changelog; wersjonowanie semver.
 
+## [2.2.0] — 2026-12-28
+
+Wydanie UX edytora i dopracowania wizualnego. Wstecznie kompatybilne wobec konfiguracji 2.1.0; zmienia wyłącznie repozytorium karty i jej prezentację, bez zmian produkcyjnego Home Assistant.
+
+### Dodano
+
+- **Przebudowany edytor wizualny:** szeroki układ dwukolumnowy z ustawieniami po lewej i żywym podglądem rzeczywistej karty po prawej; przy szerokości panelu edytora poniżej 840 px kolumny układają się pionowo bez poziomego przepełnienia.
+- **Interaktywny podgląd jako nawigacja:** kliknięcie dowolnego z 15 kafelków albo Diagnostyki otwiera właściwą grupę widoczności, płynnie przewija wiersz do widoku (natychmiast przy `prefers-reduced-motion`), ustawia fokus na polu wyboru, nakłada chwilowy impuls oraz trwałe wyróżnienie wiersza i kafelka. Kliknięcie podglądu nigdy nie zmienia widoczności ani konfiguracji, nie emituje `config-changed` i nie wysyła `hass-more-info`.
+- **Niezależna widoczność 15 rzeczywistych kafelków:** `tiles` przechowuje przełączniki dla obciążenia, baterii, czasu podtrzymania, napięcia wejściowego/wyjściowego, mocy czynnej/pozornej, częstotliwości wejściowej/bypass, prądu wyjściowego, napięcia bypass, temperatury, wyniku testu baterii i napięć baterii +/−. Cztery dotychczasowe przełączniki sekcji, w tym całej Diagnostyki, pozostały.
+- **Stan ukrycia w podglądzie:** ukryty kafelek jest lekko przygaszony (opacity 0.5) z delikatną przerywaną obwódką i pozostaje w pełni obecny oraz klikalny. Wybrany ukryty kafelek zachowuje przygaszenie i otrzymuje obwódkę wyboru. Prawdziwy dashboard nadal używa normalnego ukrycia.
+- **Zaawansowane → Ręczne mapowanie encji:** domyślnie zwinięta sekcja z wymaganym opisem i wyjaśnieniem nadpisywania pojedynczego parametru, pól opcjonalnych oraz znaczenia pustego pola. Wszystkie 68 ról zachowane w grupach Status i identyfikacja, Parametry elektryczne, Szczegóły baterii i Diagnostyka, z czytelną nazwą i kanonicznym technicznym entity_id.
+
+### Zmieniono
+
+- **Gradient czasu podtrzymania:** głębsza, półprzezroczysta baza barwiona standardowym tokenem `--warning-color` na powierzchni motywu oraz dwie warstwy radialnego światła z tego samego tokenu. Brak płaskiej plamy, prywatnego sheenu i liniowych gradientów.
+- **Gradient wyniku testu baterii:** pozytywny wynik ma bazę i dwie warstwy radialne z `--success-color`; negatywny z `--warning-color`; neutralny/nieznany/niedostępny pozostaje płaską neutralną powierzchnią. Semantyka wyniku bez zmian.
+- **Kontrast ikon na wyniku testu:** ikona używa mocnego tekstu motywu w delikatnym pierścieniu zamiast przygaszonego wypełnionego wells; wszystkie teksty i ikony aktywnych gradientów oraz stanu neutralnego osiągają co najmniej 4,5 w macierzy motywów.
+- **Dostępność:** preferencje Increased contrast, Reduced transparency i forced-colors przywracają neutralne płaskie tło bez gradientu; Reduced motion wyłącza animację wyróżnienia i wybiera natychmiastowe przewijanie. Edytor używa wyłącznie standardowych tokenów HA i lokalnych zmiennych.
+- **Zgodność:** brak `tiles` w starym configu oznacza wszystkie kafelki widoczne; istniejące `sections`, `entities`, `device_id`, `name` i ręczne nadpisania pozostają. Automatyczne wykrywanie, wiele UPS, historia Recorder, diagnostyka i interakcje `hass-more-info` bez zmian.
+- **Dokumentacja i pakiet:** README EN/PL, informacje o wersji 2.2.0, walidator pakietu oraz metadane wersji zaktualizowane. Test Node obejmuje 3435 kontroli, a rzeczywisty Firefox 17 scenariuszy, w tym pełny edytor. Bez screenshotów.
+
 ## [2.1.0] — 2026-12-28 (candidate, not published)
 
 Wydanie porządkowe i dostępnościowe. **Zmiany lokalne; produkcja pozostaje na 2.0.0, a dotychczasowe tagi i historia nie są zmieniane.**

@@ -4,7 +4,7 @@
 
 The card automatically discovers devices created by its companion [PowerWalker UPS integration](https://github.com/marcpst/powerwalker-ups-integration), supports several UPS devices, and lets you assign alternative entities manually. It is presentation-only and uses standard Home Assistant theme variables; no custom theme is required.
 
-[Polski README](README.pl.md) · [Changelog](CHANGELOG.md) · [Release notes 2.1.0](docs/RELEASE_NOTES_2.1.0.md) · [Companion integration](https://github.com/marcpst/powerwalker-ups-integration)
+[Polski README](README.pl.md) · [Changelog](CHANGELOG.md) · [Release notes 2.2.0](docs/RELEASE_NOTES_2.2.0.md) · [Companion integration](https://github.com/marcpst/powerwalker-ups-integration)
 
 ## Features
 
@@ -17,6 +17,9 @@ The card automatically discovers devices created by its companion [PowerWalker U
 - Real active warnings only; when none are active there is no “everything is OK” banner.
 - Collapsed-by-default monospace terminal-style Diagnostics containing all device and configuration fields.
 - Responsive layout for narrow cards and desktop dashboards, Polish and English UI, keyboard-accessible controls and reduced-motion support.
+- Two-pane visual editor with a live, read-only preview of the actual card. Click any tile in the preview to open, scroll to and highlight its visibility setting without changing it.
+- Independent show/hide control for every real tile, plus the existing whole-section switches. Settings are presentation-only and legacy configurations keep every tile visible by default.
+- Complete manual entity mapping behind an optional Advanced disclosure, grouped by purpose and harmless when left empty.
 
 ## Installation
 
@@ -35,7 +38,7 @@ The `hacs.json` filename is the repository metadata contract still read by nativ
 ### Manual installation
 
 1. Copy `dist/powerwalker-ups-card.js` to `/config/www/powerwalker-ups-card/powerwalker-ups-card.js` on the Home Assistant host.
-2. Go to **Settings → Dashboards → Resources → Add resource**, enter `/local/powerwalker-ups-card/powerwalker-ups-card.js?v=2.1.0`, and select **JavaScript module**.
+2. Go to **Settings → Dashboards → Resources → Add resource**, enter `/local/powerwalker-ups-card/powerwalker-ups-card.js?v=2.2.0`, and select **JavaScript module**.
 3. Add the card to a dashboard and reload the page. No Home Assistant restart is normally needed for a browser module.
 
 The `?v=` value is cache busting, not proof of the installed version. Whenever a manually installed file is replaced, change the query value to a new unique string for that build. Never overwrite content while reusing the old URL: Home Assistant can serve static files with a long browser cache lifetime. Do not add duplicate resources; update the existing one. The card itself is also unique as `custom:powerwalker-ups-card`.
@@ -48,7 +51,7 @@ type: custom:powerwalker-ups-card
 
 Automatic discovery uses the Home Assistant entity and device registries. It considers only entities owned by the `powerwalker_ups` integration and groups them by that integration's own device. It does not adopt entities from Home Assistant's native `ups` integration, legacy `sensor.ups_*`, another UPS card or another vendor integration.
 
-With one UPS, no further configuration is needed. The visual card editor also lets you choose a device, override individual entities and hide sections. Equivalent YAML for an explicitly selected device:
+With one UPS, no further configuration is needed. The visual card editor lets you choose a device, choose which tiles are visible, inspect a live preview and optionally assign individual entities. Equivalent YAML for an explicitly selected device:
 
 ```yaml
 type: custom:powerwalker-ups-card
@@ -88,6 +91,48 @@ Available entity roles are:
 - warning bits `warning_power_failure`, `warning_low_battery`, `warning_ups_failed`, `warning_on_battery`, `warning_battery_test_in_progress`, `warning_bypass_active`, `warning_communication_lost`, `warning_going_shutdown`, `warning_overtemperature`, `warning_overload`, `warning_epo_active`, `warning_main_neutral_loss`, `warning_main_phase_error`, `warning_site_fault`, `warning_bypass_abnormal`, `warning_bypass_phase_error`, `warning_battery_open`, `warning_battery_overcharge`, `warning_overload_warning`, `warning_fan_lock`, `warning_maintain_cover_open`, `warning_charger_fault`.
 
 `sections` accepts booleans for `main`, `electrical`, `battery` and `diagnostics`; all default to visible. Diagnostics also holds identification/configuration and fan/charger information. The connection capsule is not inferred from manual third-party states: only a card-owned `powerwalker_ups` device can report Connected, and its real availability is respected.
+
+### Tile visibility and backward compatibility
+
+Each real top-level tile has an independent `tiles` switch. Omitting a key or omitting `tiles` entirely keeps the tile visible, exactly like the earlier 2.1 appearance. Existing `name`, `device_id`, `entities` and `sections` settings are preserved.
+
+```yaml
+type: custom:powerwalker-ups-card
+sections:
+  main: true
+  electrical: true
+  battery: true
+  diagnostics: false   # hides the whole Diagnostics report
+tiles:
+  output_load_r: true
+  battery_level: true
+  battery_runtime: true
+  input_voltage_r: true
+  output_voltage_r: true
+  output_real_power_r: true
+  output_apparent_power_r: true
+  input_frequency: true
+  bypass_frequency: true
+  output_current_r: true
+  bypass_voltage: true
+  temperature: true
+  battery_test_result: true
+  battery_voltage_positive: true
+  battery_voltage_negative: false   # independent presentation switch
+```
+
+A tile needs both its whole section and its own switch to be visible. Sections whose tiles are all hidden collapse without leaving an empty gap. Hiding is strictly a presentation filter: it does not change integration polling, entity availability, active safety alerts or Recorder history. Temperature history continues to be managed by the component even when that tile is not currently shown.
+
+## Visual configuration editor
+
+The editor keeps first-use configuration compact and puts manual entity mapping out of the way until it is needed.
+
+- **Default panel:** card title, UPS device selector, tile visibility and the actual read-only card preview. No manual entity inputs are visible here. The layout responds to the actual width of the editor pane: at 840 px or wider the settings occupy the left column and the sticky preview is on the right; in a narrower pane they stack vertically without horizontal overflow, regardless of the browser window width.
+- **Tile visibility:** grouped as main status (load, battery level, runtime), electrical parameters (input/output voltage, active/apparent power, input/bypass frequency, output current, bypass voltage), battery details (temperature, battery test result, battery positive/negative voltage) and the whole Diagnostics switch. Every row shows its readable name and technical tile key. The four existing whole-section switches remain available.
+- **Interactive preview:** the preview is the real card component configured with all sections and tiles temporarily visible. Clicking a tile or Diagnostics in the preview is navigation only. It opens the matching visibility group, smoothly scrolls its setting into view (instant with reduced motion), focuses the checkbox and applies a temporary pulse with a persistent selection outline to the setting and tile. Clicking never toggles visibility, never emits `config-changed` and never sends `hass-more-info`. A hidden tile is dimmed with a subtle dashed outline inside the preview, never removed, so it remains easy to find and re-enable. The actual dashboard hides that tile normally.
+- **Advanced → Manual entity mapping:** collapsed by default. It explains in Polish and English when a manual override is useful, that it overrides automatic assignment for one parameter only, that an empty field keeps automatic detection and that filling all fields is not required. The four optional groups are Status and identification, Electrical parameters, Battery details and Diagnostics. Each of the 68 existing roles shows a readable parameter name, its canonical technical entity ID and an optional entity selector. Entering one value affects only that role, clearing it restores automatic discovery and all other roles remain unchanged.
+
+The preview is read-only and uses only the same official Recorder request as the dashboard card. It is a controlled rendering in the editor, not an additional card on the dashboard.
 
 ## Reading the tiles
 
@@ -140,12 +185,12 @@ The card inherits native Home Assistant variables live through its shadow DOM. S
 
 Decorative colour is semantic and lightweight:
 
-- Runtime tile: a subtle radial wash made from the active theme's warning token over the neutral surface.
-- Battery-test result: positive uses a radial success-token wash; negative uses a warning-token wash (never green or a hard red alarm); unknown/idle/unavailable is a flat neutral surface.
+- Runtime tile: a deeper solid base tinted from the active `--warning-color` token over the theme surface, with two translucent radial pools of native-token light layered above it. The result has tonal depth and a soft highlight instead of a flat block of color.
+- Battery-test result: positive uses the same layered construction with a tinted native `--success-color` base and two radial light layers; negative uses a tinted `--warning-color` base and warning light layers (never green or a hard red alarm); unknown/idle/unavailable stays a flat neutral surface.
 - Temperature graph: active `--success-color` only for positive battery test, `--error-color` for failure, muted theme colour otherwise. Area fill is tinted from the stroke.
 - No private theme selectors, screenshot-sampled colours, `--hx-*` layers or bespoke diagonal sheen are used. Themes including Halcyon can of course still style the surrounding dashboard, but the card does not read Halcyon-specific flags and does not require Halcyon, WANAS or any other card.
 
-Theme changes are applied by normal CSS inheritance without rebuilding the card or reloading the page. Where a theme's secondary text is too dim on the tinted Diagnostics screen, terminal labels use an adaptive mix of the theme primary text and surface to keep measured contrast readable. `prefers-contrast: more`, `prefers-reduced-transparency: reduce` and `forced-colors: active` remove decorative washes. `prefers-reduced-motion: reduce` removes nonessential animation. Interactive controls keep native button semantics, visible focus and accessible labels.
+Theme changes are applied by normal CSS inheritance without rebuilding the card or reloading the page. Where a theme's secondary text is too dim on the tinted Diagnostics screen, terminal labels use an adaptive mix of the theme primary text and surface to keep measured contrast readable. `prefers-contrast: more`, `prefers-reduced-transparency: reduce` and `forced-colors: active` restore neutral flat surfaces and remove decorative washes. `prefers-reduced-motion: reduce` removes nonessential animation and selects instant editor scrolling instead of smooth motion. Interactive controls keep native button semantics, visible focus and accessible labels.
 
 ## Diagnostics terminal
 
@@ -167,19 +212,20 @@ Requires Node.js 22 or newer for the dependency-free Node harness. The optional 
 
 ```bash
 npm run syntax       # syntax check runtime and Node harness
-npm run validate     # Marketplace package layout, version, docs, read-only boundary
-npm test             # Node DOM/lifecycle/discovery/history/diagnostics checks
+npm run validate     # Marketplace package, version, docs, editor contract, read-only boundary
+npm test             # Node DOM/lifecycle/discovery/history/diagnostics/editor checks
 POWERWALKER_FIREFOX=/path/to/firefox python3 -m unittest tests.test_powerwalker_ups_card_browser
 ```
 
 CI runs syntax, package validation, Node tests and the real Firefox computed-style suite. The Firefox job downloads Mozilla Firefox ESR because recent Ubuntu runners no longer provide the `firefox-esr` apt package. CI checks repository packaging and behavior; it does not publish a release.
 
-The browser harness covers captured real device states, native-like and custom theme token profiles, live theme switches without reload, six card widths, Recorder sparse/invalid/history lifecycle responses, battery-test semantic tones, reduced motion, dynamic state changes and all Diagnostics rows and interactions. It is a controlled Home Assistant frontend mock, not a live production frontend or physical phone test. Production Home Assistant and UPS hardware remain outside this local suite.
+Node tests cover all 15 independent tile switches, missing/legacy settings, no-op preview navigation and complete grouped manual mapping. The real Firefox harness additionally drives the editor UI: actual preview clicks for all 16 targets (15 tiles and Diagnostics), smooth scrolling and focus/highlight, real checkbox toggles for every tile, dimmed hidden preview state, expanding advanced mapping and editing a live manual override, five widths from 320 to 1100 px and native light/dark/custom themes. It covers captured real device states, live theme switches, Recorder sparse/invalid/history lifecycle responses, tinted semantic gradient bases with two radial layers, text/icon contrast, reduced motion, dynamic state changes and all Diagnostics rows and interactions. It is a controlled Home Assistant frontend mock, not a live production frontend or physical phone test. Production Home Assistant and UPS hardware remain outside this local suite. No screenshots are generated.
 
 ## Updates, removal and limitations
 
 - Install updates through Marketplace and follow its cache-busted module resource. For manual updates replace the JS file, change the resource query string and update the existing resource; never create a duplicate. A hard browser reload may be needed after changing the resource URL.
 - To remove the card, delete its dashboard configuration and its single module resource, then uninstall it from Marketplace or delete the copied JS file. No Home Assistant entities, services, backend storage or Recorder data are created or removed by the card.
-- Companion integration recommended for automatic discovery and genuine connection state. `powerwalker_ups >=2.0.0` is the compatible entity contract; 2.0.0 was installed in production while 2.1.0 is a local candidate not published by this preparation. Manual mapping can display other entities but cannot claim that device is connected.
+- Companion integration recommended for automatic discovery and genuine connection state. `powerwalker_ups >=2.0.0` is the compatible entity contract; release 2.2.0 advances the card independently and does not update a production Home Assistant installation. Manual mapping can display other entities but cannot claim that device is connected.
+- The embedded editor preview renders at the width available inside Home Assistant's configuration pane. On a narrow pane it stacks below the settings; wider editor surfaces show the two-column layout. Browser tests use a controlled frontend mock, so native Home Assistant UI chrome around the editor is not part of this repository's test page.
 - The card requires a modern browser with Custom Elements, Shadow DOM, container queries, CSS `color-mix()` and SVG. Very old browsers may lack these features.
 - The card has no runtime npm dependencies, build step, telemetry, external requests or cloud connection. Only official Home Assistant frontend APIs described above are used. MIT license — see [LICENSE](LICENSE).

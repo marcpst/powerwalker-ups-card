@@ -7,7 +7,7 @@
 "use strict";
 
 const CARD_TYPE = "powerwalker-ups-card";
-const CARD_VERSION = "2.1.0";
+const CARD_VERSION = "2.2.0";
 const UNKNOWN_VALUE = "—";
 const OFFICIAL_MODEL = "PowerWalker VFI 1500 ICT IoT";
 const COMMERCIAL_MODEL_NAMES = Object.freeze({ "RT 1.5K": OFFICIAL_MODEL });
@@ -160,6 +160,38 @@ const ROLE_GROUPS = [
   },
   { key: "warnings", roles: WARNING_ROLES },
 ];
+
+/* Top-level tiles with independent presentation visibility. `section` is the
+   existing DOM section; `group` is the user-facing editor category. */
+const TILE_DEFINITIONS = Object.freeze([
+  { id: "output_load_r", section: "main", group: "main", ref: "loadTile" },
+  { id: "battery_level", section: "main", group: "main", ref: "batteryTile" },
+  { id: "battery_runtime", section: "main", group: "main", ref: "runtimeTile" },
+  { id: "input_voltage_r", section: "electrical", group: "electrical" },
+  { id: "output_voltage_r", section: "electrical", group: "electrical" },
+  { id: "output_real_power_r", section: "electrical", group: "electrical" },
+  { id: "output_apparent_power_r", section: "electrical", group: "electrical" },
+  { id: "input_frequency", section: "electrical", group: "electrical" },
+  { id: "bypass_frequency", section: "electrical", group: "electrical" },
+  { id: "output_current_r", section: "electrical", group: "electrical" },
+  { id: "bypass_voltage", section: "electrical", group: "electrical" },
+  { id: "temperature", section: "electrical", group: "battery", ref: "tempTile" },
+  { id: "battery_test_result", section: "battery", group: "battery" },
+  { id: "battery_voltage_positive", section: "battery", group: "battery" },
+  { id: "battery_voltage_negative", section: "battery", group: "battery" },
+]);
+const TILE_IDS = Object.freeze(TILE_DEFINITIONS.map((definition) => definition.id));
+const TILE_BY_ID = Object.freeze(Object.fromEntries(TILE_DEFINITIONS.map((definition) => [definition.id, definition])));
+const VISIBILITY_GROUPS = Object.freeze(["main", "electrical", "battery", "diagnostics"]);
+
+/* Manual entity inputs remain complete but live behind Advanced. Warnings are
+   status information, so they belong to status/identification in this view. */
+const MAPPING_GROUPS = Object.freeze([
+  { key: "main", roles: Object.freeze([...ROLE_GROUPS.find((group) => group.key === "main").roles, ...WARNING_ROLES]) },
+  { key: "electrical", roles: Object.freeze(ROLE_GROUPS.find((group) => group.key === "electrical").roles.filter((role) => role !== "temperature")) },
+  { key: "battery", roles: Object.freeze([...ROLE_GROUPS.find((group) => group.key === "battery").roles, "temperature"]) },
+  { key: "diagnostics", roles: Object.freeze([...ROLE_GROUPS.find((group) => group.key === "diagnostics").roles]) },
+]);
 
 /* Single translation table. Every key carries both Polish and English. */
 const STRINGS = {
@@ -374,6 +406,7 @@ const STRINGS = {
   "overall.action": { pl: "Pokaż ostrzeżenia", en: "Show warnings" },
   "overall.battery_problem_helper": { pl: "Sprawdź szczegóły baterii i aktywne ostrzeżenia.", en: "Check battery details and active warnings." },
   "editor.title": { pl: "Edytor karty PowerWalker UPS", en: "PowerWalker UPS card editor" },
+  "editor.basic_title": { pl: "Podstawowe", en: "Basics" },
   "editor.name": { pl: "Nazwa karty", en: "Card title" },
   "editor.device": { pl: "Urządzenie UPS", en: "UPS device" },
   "editor.device_auto": { pl: "Automatycznie (pierwszy wykryty UPS)", en: "Automatic (first detected UPS)" },
@@ -382,17 +415,40 @@ const STRINGS = {
     en: "The card detects devices from its own powerwalker_ups integration. With multiple UPS units, select the right device.",
   },
   "editor.device_missing": { pl: "Wybrane urządzenie nie jest już wykrywane", en: "Selected device is no longer detected" },
-  "editor.sections": { pl: "Widoczne sekcje", en: "Visible sections" },
-  "editor.entities": { pl: "Encje (opcjonalne nadpisania)", en: "Entities (optional overrides)" },
+  "editor.visibility_title": { pl: "Widoczność kafelków", en: "Tile visibility" },
+  "editor.visibility_hint": {
+    pl: "Zaznacz elementy, które mają być widoczne. To ustawienie zmienia wyłącznie prezentację karty — nie wpływa na integrację, odczyty ani historię Recorder.",
+    en: "Select which items should be visible. This setting changes only the card presentation — it does not affect the integration, readings or Recorder history.",
+  },
+  "editor.show_section": { pl: "Pokazuj całą sekcję", en: "Show whole section" },
+  "editor.show_diagnostics": { pl: "Pokazuj diagnostykę", en: "Show diagnostics" },
+  "editor.preview_title": { pl: "Podgląd karty", en: "Card preview" },
+  "editor.preview_hint": {
+    pl: "Kliknij kafelek, aby przejść do jego ustawienia widoczności. Kliknięcie w podgląd nie przełącza kafelka.",
+    en: "Click a tile to jump to its visibility setting. Clicking the preview does not toggle the tile.",
+  },
+  "editor.preview_label": { pl: "Podgląd konfigurowanej karty", en: "Preview of the configured card" },
+  "editor.nav_announce": { pl: "Wskazano ustawienie: {label}", en: "Showing setting: {label}" },
+  "editor.preview_aria": { pl: "Przejdź do ustawienia widoczności: {label}", en: "Go to visibility setting: {label}" },
+  "editor.advanced_kicker": { pl: "Zaawansowane", en: "Advanced" },
+  "editor.entities": { pl: "Ręczne mapowanie encji", en: "Manual entity mapping" },
+  "editor.mapping_description": {
+    pl: "Użyj tej sekcji, jeśli karta automatycznie przypisała niewłaściwe encje Home Assistant albo nie wykryła któregoś z parametrów UPS. Możesz ręcznie wskazać encję odpowiedzialną za konkretną wartość wyświetlaną na karcie.\n\nJeśli automatyczne mapowanie działa prawidłowo, pozostaw wszystkie pola puste.",
+    en: "Use this section if the card automatically assigned the wrong Home Assistant entities or did not detect one of the UPS parameters. You can manually select the entity responsible for a specific value shown on the card.\n\nIf automatic mapping works correctly, leave all fields empty.",
+  },
+  "editor.mapping_override": {
+    pl: "Ręczne wskazanie nadpisuje automatyczne przypisanie tylko dla wybranego parametru. Uzupełnij wyłącznie potrzebne pola — puste pole oznacza korzystanie z automatycznego wykrywania. Nie musisz wypełniać wszystkich pól.",
+    en: "A manual selection overrides automatic assignment for that parameter only. Fill in only the fields you need — an empty field keeps automatic detection. You do not need to complete every field.",
+  },
   "editor.entity_hint": {
-    pl: "Pozostaw puste, aby użyć encji własnej integracji powerwalker_ups.",
-    en: "Leave empty to use entities from the powerwalker_ups integration.",
+    pl: "Puste pole oznacza automatyczne wykrywanie. Możesz nadpisać tylko wybrane parametry.",
+    en: "An empty field keeps automatic detection. Override only the parameters you need.",
   },
   "editor.placeholder": { pl: "np. sensor.moj_ups_poziom", en: "e.g. sensor.my_ups_level" },
   "editor.group_main": { pl: "Status i identyfikacja", en: "Status and identification" },
   "editor.group_diagnostics": { pl: "Diagnostyka", en: "Diagnostics" },
   "editor.group_electrical": { pl: "Parametry elektryczne", en: "Electrical parameters" },
-  "editor.group_battery": { pl: "Bateria", en: "Battery" },
+  "editor.group_battery": { pl: "Szczegóły baterii", en: "Battery details" },
   "editor.group_warnings": { pl: "Ostrzeżenia", en: "Warnings" },
 };
 
@@ -601,6 +657,11 @@ function normalizeConfig(raw) {
   for (const section of SECTIONS) {
     sections[section] = !(raw.sections && raw.sections[section] === false);
   }
+  const tiles = {};
+  for (const tile of TILE_IDS) {
+    // Older 2.x configurations have no `tiles`: every tile remains visible.
+    tiles[tile] = !(raw.tiles && raw.tiles[tile] === false);
+  }
   const name = typeof raw.name === "string" ? raw.name.trim() : "";
   const deviceId = typeof raw.device_id === "string" ? raw.device_id.trim() : "";
   return Object.assign({}, raw, {
@@ -609,6 +670,7 @@ function normalizeConfig(raw) {
     device_id: deviceId,
     entities,
     sections,
+    tiles,
   });
 }
 
@@ -2064,7 +2126,12 @@ ha-card.pw-card {
 /* Runtime: HH:MM:SS with centered unit labels under each pair of digits */
 .pw-runtime-tile {
   --pw-runtime-tint: var(--warning-color, #ffa600);
-  --pw-runtime-wash: radial-gradient(140% 160% at 0% 0%, color-mix(in srgb, var(--pw-runtime-tint) 12%, transparent) 0%, transparent 58%);
+  --pw-runtime-base: color-mix(in srgb, var(--pw-runtime-tint) 11%, var(--pw-surface));
+  /* A tinted semantic base gives the surface depth; two translucent native-token
+     light pools add a soft highlight without any theme-private gradient code. */
+  --pw-runtime-wash:
+    radial-gradient(ellipse 120% 145% at 20% -8%, color-mix(in srgb, var(--pw-runtime-tint) 26%, transparent) 0%, color-mix(in srgb, var(--pw-runtime-tint) 10%, transparent) 36%, transparent 72%),
+    radial-gradient(ellipse 90% 125% at 100% 112%, color-mix(in srgb, var(--pw-runtime-tint) 14%, transparent) 0%, transparent 68%);
   grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
@@ -2073,15 +2140,15 @@ ha-card.pw-card {
   width: 100%;
   min-height: 96px;
   padding: calc(11px * var(--pw-pad)) calc(13px * var(--pw-pad));
-  background-color: var(--pw-surface-2);
+  background-color: var(--pw-runtime-base);
   background-image: var(--pw-runtime-wash);
 }
-.pw-runtime-tile[data-state="unavailable"] { background-image: none; }
+.pw-runtime-tile[data-state="unavailable"] { background-color: var(--pw-surface-2); background-image: none; }
 .pw-runtime-tile:hover:not(:disabled) {
-  background-color: var(--pw-surface-3);
+  background-color: color-mix(in srgb, var(--pw-runtime-tint) 16%, var(--pw-surface));
   background-image: var(--pw-runtime-wash);
 }
-.pw-runtime-tile[data-state="unavailable"]:hover:not(:disabled) { background-image: none; }
+.pw-runtime-tile[data-state="unavailable"]:hover:not(:disabled) { background-color: var(--pw-surface-2); background-image: none; }
 .pw-runtime-tile .pw-tile-head,
 .pw-runtime-tile .pw-runtime-label,
 .pw-runtime-tile .pw-runtime-sep,
@@ -2223,14 +2290,29 @@ ha-card.pw-card {
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
+/* On colored result surfaces the glyph uses strong theme text inside a subtle
+   ring instead of a muted filled well, keeping icon contrast over every light layer. */
+.pw-battery-details-grid .pw-test-result-tile .pw-icon-well {
+  color: var(--pw-text-strong);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pw-text-strong) 20%, transparent);
+}
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"] {
-  --pw-test-wash: radial-gradient(140% 160% at 0% 0%, color-mix(in srgb, var(--success-color, #43a047) 12%, transparent) 0%, transparent 58%);
-  background-color: var(--pw-surface-2);
+  --pw-test-color: var(--success-color, #43a047);
+  --pw-test-base: color-mix(in srgb, var(--pw-test-color) 11%, var(--pw-surface));
+  --pw-test-wash:
+    radial-gradient(ellipse 120% 145% at 20% -8%, color-mix(in srgb, var(--pw-test-color) 26%, transparent) 0%, color-mix(in srgb, var(--pw-test-color) 10%, transparent) 36%, transparent 72%),
+    radial-gradient(ellipse 90% 125% at 100% 112%, color-mix(in srgb, var(--pw-test-color) 14%, transparent) 0%, transparent 68%);
+  background-color: var(--pw-test-base);
   background-image: var(--pw-test-wash);
 }
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] {
-  --pw-test-wash: radial-gradient(140% 160% at 0% 0%, color-mix(in srgb, var(--warning-color, #ffa600) 11%, transparent) 0%, transparent 58%);
-  background-color: var(--pw-surface-2);
+  --pw-test-color: var(--warning-color, #ffa600);
+  --pw-test-base: color-mix(in srgb, var(--pw-test-color) 11%, var(--pw-surface));
+  --pw-test-wash:
+    radial-gradient(ellipse 120% 145% at 20% -8%, color-mix(in srgb, var(--pw-test-color) 26%, transparent) 0%, color-mix(in srgb, var(--pw-test-color) 10%, transparent) 36%, transparent 72%),
+    radial-gradient(ellipse 90% 125% at 100% 112%, color-mix(in srgb, var(--pw-test-color) 14%, transparent) 0%, transparent 68%);
+  background-color: var(--pw-test-base);
   background-image: var(--pw-test-wash);
 }
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="neutral"] {
@@ -2239,7 +2321,7 @@ ha-card.pw-card {
 }
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"]:hover:not(:disabled),
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"]:hover:not(:disabled) {
-  background-color: var(--pw-surface-3);
+  background-color: color-mix(in srgb, var(--pw-test-color) 16%, var(--pw-surface));
   background-image: var(--pw-test-wash);
 }
 .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"] .pw-tile-head,
@@ -2253,12 +2335,12 @@ ha-card.pw-card {
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   .pw-runtime-tile,
   .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"],
-  .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] { background-image: none !important; }
+  .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] { background-color: var(--pw-surface-2) !important; background-image: none !important; }
 }
 @media (forced-colors: active) {
   .pw-runtime-tile,
   .pw-battery-details-grid .pw-test-result-tile[data-test-tone="ok"],
-  .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] { background-image: none !important; }
+  .pw-battery-details-grid .pw-test-result-tile[data-test-tone="danger"] { background-color: var(--pw-surface-2) !important; background-image: none !important; }
 }
 
 /* Temperature tile — WANAS Adaptive ΔT pattern: bubble header, dominant value, accent chart behind lower area */
@@ -2632,38 +2714,114 @@ summary:focus-visible {
   .pw-metric-tile:active:not(:disabled) { transform: none; }
 }
 
+/* Editor preview overlays: classes are assigned only by the configuration editor. */
+.pw-editor-tile-hidden {
+  opacity: 0.5 !important;
+  outline: 1px dashed color-mix(in srgb, var(--pw-text) 46%, transparent) !important;
+  outline-offset: -1px;
+  transition: opacity 0.16s ease;
+}
+.pw-editor-tile-hidden:hover { opacity: 0.76 !important; }
+.pw-editor-tile-selected {
+  outline: 2px solid var(--pw-accent) !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--pw-accent) 20%, transparent) !important;
+}
+
 /* Editor styles */
 :host {
   --pe-surface: var(--ha-card-background, var(--card-background-color, #ffffff));
-  --pe-surface-2: var(--secondary-background-color, #f2f4f7);
+  --pe-surface-2: var(--secondary-background-color, color-mix(in srgb, var(--primary-text-color, #1b1f24) 5%, var(--pe-surface)));
   --pe-text: var(--primary-text-color, #1b1f24);
   --pe-muted: var(--secondary-text-color, #5c6675);
   --pe-line: var(--ha-card-border-color, var(--divider-color, rgba(15, 23, 42, 0.14)));
-  --pe-accent: var(--primary-color, #3b6fd8);
+  --pe-accent: var(--primary-color, var(--accent-color, #3b6fd8));
   --pe-radius: var(--ha-border-radius-md, var(--ha-card-border-radius, 10px));
   --pe-font: var(--ha-font-family-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
   --pe-font-heading: var(--ha-font-family-heading, var(--pe-font));
-  --pe-fs-xs: var(--ha-font-size-xs, 10px);
+  --pe-font-code: var(--ha-font-family-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  --pe-fs-xs: var(--ha-font-size-xs, 11px);
   --pe-fs-s: var(--ha-font-size-s, 12px);
-  --pe-fs-m: var(--ha-font-size-m, 13px);
+  --pe-fs-m: var(--ha-font-size-m, 14px);
   --pe-fs-l: var(--ha-font-size-l, 16px);
   --pe-fw-medium: var(--ha-font-weight-medium, 500);
   --pe-fw-semibold: var(--ha-font-weight-semibold, var(--ha-font-weight-bold, 600));
+  display: block;
+  min-width: 0;
 }
-.pw-editor { display: flex; flex-direction: column; gap: 14px; color: var(--pe-text); font-family: var(--pe-font); font-size: var(--pe-fs-m); }
-.pw-editor h3 { margin: 0; font-family: var(--pe-font-heading); font-size: var(--pe-fs-l); }
-.pw-editor .pw-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.pw-editor label { color: var(--pe-muted); font-size: var(--pe-fs-s); font-weight: var(--pe-fw-semibold); }
-.pw-editor input[type="text"], .pw-editor select { box-sizing: border-box; width: 100%; padding: 8px 10px; border: 1px solid var(--pe-line); border-radius: var(--pe-radius); background: var(--pe-surface); color: var(--pe-text); font: inherit; }
-.pw-editor input[type="text"]:focus-visible, .pw-editor select:focus-visible, .pw-editor input[type="checkbox"]:focus-visible { outline: 2px solid var(--pe-accent); outline-offset: 2px; }
-.pw-editor details { border: 1px solid var(--pe-line); border-radius: var(--pe-radius); padding: 8px 10px; background: var(--pe-surface); }
-.pw-editor summary { cursor: pointer; font-weight: var(--pe-fw-semibold); }
-.pw-editor .pw-editor-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; align-items: center; padding: 4px 0; }
-.pw-editor .pw-editor-row label { overflow-wrap: anywhere; }
-.pw-editor .pw-hint { color: var(--pe-muted); font-size: var(--pe-fs-xs); line-height: 1.35; }
-.pw-editor .pw-section-checks { display: flex; flex-wrap: wrap; gap: 8px 14px; }
-.pw-editor .pw-check { display: inline-flex; align-items: center; gap: 6px; color: var(--pe-text); font-size: var(--pe-fs-s); font-weight: var(--pe-fw-medium); }
-
+.pw-editor, .pw-editor * { box-sizing: border-box; }
+.pw-editor { display: block; width: 100%; min-width: 0; container-type: inline-size; color: var(--pe-text); font-family: var(--pe-font); font-size: var(--pe-fs-m); line-height: 1.4; }
+.pw-editor h3 { margin: 0 0 14px; color: var(--pe-text); font-family: var(--pe-font-heading); font-size: var(--pe-fs-l); font-weight: var(--pe-fw-semibold); line-height: 1.3; overflow-wrap: anywhere; }
+.pw-editor h4 { margin: 0; color: var(--pe-text); font-family: var(--pe-font-heading); font-size: var(--pe-fs-m); font-weight: var(--pe-fw-semibold); line-height: 1.3; overflow-wrap: anywhere; }
+.pw-editor-layout { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 18px; align-items: start; width: 100%; min-width: 0; }
+.pw-editor-controls { display: flex; flex-direction: column; gap: 14px; width: 100%; min-width: 0; }
+.pw-editor-panel { display: flex; flex-direction: column; gap: 12px; width: 100%; min-width: 0; padding: 14px; border: 1px solid var(--pe-line); border-radius: var(--pe-radius); background: var(--pe-surface); }
+.pw-editor-preview-panel { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 10px; width: 100%; min-width: 0; padding: 12px; border: 1px solid var(--pe-line); border-radius: var(--pe-radius); background: var(--pe-surface); }
+.pw-editor-section-head { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pw-editor-preview-head { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pw-editor .pw-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.pw-editor .pw-field > label { color: var(--pe-text); font-size: var(--pe-fs-s); font-weight: var(--pe-fw-semibold); }
+.pw-editor input[type="text"], .pw-editor select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px; padding: 9px 10px; border: 1px solid var(--pe-line); border-radius: calc(var(--pe-radius) * 0.8); background: var(--pe-surface); color: var(--pe-text); font: inherit; }
+.pw-editor input[type="text"]::placeholder { color: var(--pe-muted); opacity: 1; }
+.pw-editor input[type="text"]:hover, .pw-editor select:hover { border-color: color-mix(in srgb, var(--pe-text) 34%, var(--pe-line)); }
+.pw-editor input[type="text"]:focus-visible, .pw-editor select:focus-visible, .pw-editor input[type="checkbox"]:focus-visible, .pw-editor summary:focus-visible { outline: 2px solid var(--pe-accent); outline-offset: 2px; }
+.pw-editor .pw-hint { margin: 0; color: var(--pe-muted); font-size: var(--pe-fs-s); line-height: 1.45; overflow-wrap: anywhere; }
+.pw-visibility-groups { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pw-editor .pw-visibility-group { min-width: 0; padding: 0; overflow: clip; border: 1px solid var(--pe-line); border-radius: calc(var(--pe-radius) * 0.9); background: var(--pe-surface-2); }
+.pw-editor .pw-visibility-group > summary { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 11px; color: var(--pe-text); font-family: var(--pe-font-heading); font-size: var(--pe-fs-s); font-weight: var(--pe-fw-semibold); cursor: pointer; }
+.pw-editor .pw-visibility-group > summary::marker { color: var(--pe-accent); }
+.pw-visibility-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 0 6px 6px; }
+.pw-editor .pw-vis-row { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 44px; padding: 6px 7px; border: 1px solid transparent; border-radius: calc(var(--pe-radius) * 0.55); color: var(--pe-text); font-size: var(--pe-fs-s); font-weight: var(--pe-fw-medium); line-height: 1.3; cursor: pointer; }
+.pw-editor .pw-vis-row:hover { background: color-mix(in srgb, var(--pe-text) 6%, transparent); }
+.pw-editor .pw-vis-row input[type="checkbox"] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--pe-accent); cursor: pointer; }
+.pw-vis-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.pw-vis-name { min-width: 0; color: var(--pe-text); font-weight: var(--pe-fw-medium); overflow-wrap: anywhere; }
+.pw-vis-role { min-width: 0; color: var(--pe-muted); font-family: var(--pe-font-code); font-size: var(--pe-fs-xs); font-weight: 400; overflow-wrap: anywhere; }
+.pw-editor .pw-vis-section-row { margin-bottom: 3px; border-color: var(--pe-line); background: color-mix(in srgb, var(--pe-surface) 78%, transparent); }
+.pw-editor .pw-vis-section-row .pw-vis-name { font-weight: var(--pe-fw-semibold); }
+.pw-editor .pw-vis-row.is-highlighted { outline: 2px solid var(--pe-accent); outline-offset: -1px; background: color-mix(in srgb, var(--pe-accent) 11%, var(--pe-surface-2)); animation: pw-editor-locate 1.5s ease-out both; scroll-margin-block: 28px; }
+@keyframes pw-editor-locate {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--pe-accent) 56%, transparent); background: color-mix(in srgb, var(--pe-accent) 22%, var(--pe-surface-2)); }
+  48% { box-shadow: 0 0 0 5px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; background: color-mix(in srgb, var(--pe-accent) 11%, var(--pe-surface-2)); }
+}
+.pw-editor .pw-editor-advanced { min-width: 0; padding: 0; overflow: clip; border: 1px solid var(--pe-line); border-radius: var(--pe-radius); background: var(--pe-surface); }
+.pw-editor .pw-editor-advanced > summary { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; cursor: pointer; }
+.pw-editor .pw-editor-advanced > summary::marker { color: var(--pe-accent); }
+.pw-advanced-kicker { color: var(--pe-muted); font-size: var(--pe-fs-xs); font-weight: var(--pe-fw-semibold); letter-spacing: 0.055em; text-transform: uppercase; }
+.pw-advanced-title { color: var(--pe-text); font-family: var(--pe-font-heading); font-size: var(--pe-fs-m); font-weight: var(--pe-fw-semibold); }
+.pw-mapping-content { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 0 14px 14px; }
+.pw-mapping-description { margin: 0; color: var(--pe-text); font-size: var(--pe-fs-s); line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.pw-mapping-override { margin: 0; padding: 9px 10px; border-inline-start: 3px solid var(--pe-accent); border-radius: calc(var(--pe-radius) * 0.5); background: color-mix(in srgb, var(--pe-accent) 8%, var(--pe-surface)); color: var(--pe-text); font-size: var(--pe-fs-s); line-height: 1.5; overflow-wrap: anywhere; }
+.pw-editor .pw-mapping-group { min-width: 0; padding: 0; overflow: clip; border: 1px solid var(--pe-line); border-radius: calc(var(--pe-radius) * 0.85); background: var(--pe-surface-2); }
+.pw-editor .pw-mapping-group > summary { display: flex; align-items: center; min-height: 40px; padding: 8px 11px; color: var(--pe-text); font-family: var(--pe-font-heading); font-size: var(--pe-fs-s); font-weight: var(--pe-fw-semibold); cursor: pointer; }
+.pw-editor .pw-mapping-group > summary::marker { color: var(--pe-accent); }
+.pw-mapping-rows { display: flex; flex-direction: column; min-width: 0; }
+.pw-editor .pw-editor-row { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 11px; border-top: 1px solid var(--pe-line); }
+.pw-editor .pw-editor-row > label { display: flex; flex-direction: column; gap: 1px; min-width: 0; color: var(--pe-text); font-size: var(--pe-fs-s); font-weight: var(--pe-fw-semibold); overflow-wrap: anywhere; }
+.pw-map-name { color: var(--pe-text); }
+.pw-map-technical { display: block; min-width: 0; color: var(--pe-muted); font-family: var(--pe-font-code); font-size: var(--pe-fs-xs); font-weight: 400; overflow-wrap: anywhere; }
+.pw-preview-stage { width: 100%; min-width: 0; padding: 10px; border: 1px solid color-mix(in srgb, var(--pe-text) 10%, transparent); border-radius: calc(var(--pe-radius) * 0.9); background: color-mix(in srgb, var(--pe-text) 4%, var(--pe-surface-2)); }
+.pw-preview-stage > powerwalker-ups-card { display: block; width: 100%; min-width: 0; }
+.pw-editor-live { margin: 0; min-height: 1.45em; color: var(--pe-muted); font-size: var(--pe-fs-s); line-height: 1.45; overflow-wrap: anywhere; }
+/* Container queries follow the actual editor pane in HA, not the browser window. */
+@container (max-width: 840px) {
+  .pw-editor-layout { grid-template-columns: minmax(0, 1fr); }
+  .pw-editor-preview-panel { position: static; }
+}
+@container (max-width: 420px) {
+  .pw-editor-panel, .pw-editor-preview-panel { padding: 11px; }
+  .pw-mapping-content { padding: 0 10px 11px; }
+  .pw-advanced-title { font-size: var(--pe-fs-m); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pw-editor .pw-vis-row.is-highlighted { animation: none; }
+  .pw-editor * { scroll-behavior: auto; }
+}
+@media (forced-colors: active) {
+  .pw-editor .pw-vis-row.is-highlighted { outline: 2px solid Highlight; background: Canvas; color: CanvasText; }
+  .pw-editor .pw-visibility-group, .pw-editor .pw-editor-advanced, .pw-editor .pw-mapping-group, .pw-editor-panel, .pw-editor-preview-panel, .pw-preview-stage { border-color: CanvasText; background: Canvas; }
+}
 `;
 
 /* ------------------------------------------------------------------------- */
@@ -2867,6 +3025,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     this._textCache = new Map();
     this._roleNodeSeq = 0;
     this._roleNodes = [];
+    this._editorPreview = false;
     this._temperatureHistory = PowerWalkerUpsCard._emptyTemperatureHistory("");
     this._tempHistoryRefreshMs = TEMP_HISTORY_REFRESH_MS;
     this._tempGraphSignature = "";
@@ -2907,6 +3066,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     return Object.assign({}, this._config, {
       entities: Object.assign({}, this._config.entities),
       sections: Object.assign({}, this._config.sections),
+      tiles: Object.assign({}, this._config.tiles),
     });
   }
 
@@ -2948,6 +3108,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     const button = createElement("button", className);
     button.setAttribute("type", "button");
     button.setAttribute("data-role", role);
+    if (TILE_BY_ID[role]) button.setAttribute("data-editor-tile", role);
     const head = createElement("span", "pw-tile-head");
     const nameEl = createElement("span", "pw-tile-name", displayRoleLabel(this._language || "en", role, 1));
     const iconEl = createIcon(icon, "pw-tile-icon");
@@ -3031,6 +3192,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     const tile = createElement("button", "pw-tile pw-metric-tile pw-temp-tile");
     tile.setAttribute("type", "button");
     tile.setAttribute("data-role", "temperature");
+    tile.setAttribute("data-editor-tile", "temperature");
     tile.setAttribute("data-tone", "neutral");
     tile.setAttribute("data-state", "unavailable");
     tile.setAttribute("data-temp-points", "0");
@@ -3339,6 +3501,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     const loadTile = createElement("button", "pw-load-tile");
     loadTile.setAttribute("type", "button");
     loadTile.setAttribute("data-role", "output_load_r");
+    loadTile.setAttribute("data-editor-tile", "output_load_r");
     const loadHead = createElement("span", "pw-tile-head");
     append(loadHead, createElement("span", "pw-tile-name", t(lang, "label.output_load")));
     const loadReading = createElement("span", "pw-load-reading");
@@ -3367,6 +3530,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     const batteryTile = createElement("button", "pw-battery-tile");
     batteryTile.setAttribute("type", "button");
     batteryTile.setAttribute("data-role", "battery_level");
+    batteryTile.setAttribute("data-editor-tile", "battery_level");
     batteryTile.setAttribute("data-tone", "neutral");
     batteryTile.setAttribute("data-state", "unavailable");
     batteryTile.setAttribute("data-empty", "true");
@@ -3422,6 +3586,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     const runtimeTile = createElement("button", "pw-runtime-tile");
     runtimeTile.setAttribute("type", "button");
     runtimeTile.setAttribute("data-role", "battery_runtime");
+    runtimeTile.setAttribute("data-editor-tile", "battery_runtime");
     const runtimeHead = createElement("span", "pw-tile-head");
     append(runtimeHead, createIcon("mdi:timer-outline", "pw-tile-icon"), createElement("span", "pw-tile-name", t(lang, "label.battery_runtime")));
     const runtimeClock = createElement("span", "pw-runtime-clock");
@@ -3535,6 +3700,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     this._refs.sections.diagnostics = diagnosticsSection;
     const diagDetails = document.createElement("details");
     diagDetails.setAttribute("class", "pw-diagnostics");
+    diagDetails.setAttribute("data-editor-tile", "diagnostics");
     const diagSummary = document.createElement("summary");
     diagSummary.setAttribute("class", "pw-diag-summary");
     const diagPrompt = createElement("span", "pw-terminal-prompt", ">_");
@@ -3635,8 +3801,17 @@ class PowerWalkerUpsCard extends HTMLElement {
       return;
     }
 
+    for (const tile of TILE_DEFINITIONS) {
+      const tileNode = refs.node[tile.ref || `${tile.id}Tile`];
+      const tileVisible = !(this._config.tiles && this._config.tiles[tile.id] === false);
+      toggleHidden(tileNode, !tileVisible || this._config.sections[tile.section] === false);
+    }
     for (const section of SECTIONS) {
-      toggleHidden(refs.sections[section], Boolean(this._config.sections && this._config.sections[section] === false));
+      const explicitlyHidden = Boolean(this._config.sections && this._config.sections[section] === false);
+      const hasVisibleTiles = section === "diagnostics" || TILE_DEFINITIONS.some(
+        (tile) => tile.section === section && !(this._config.tiles && this._config.tiles[tile.id] === false)
+      );
+      toggleHidden(refs.sections[section], explicitlyHidden || !hasVisibleTiles);
     }
 
     /* Alerts: shown only for real active warnings/errors; no success component */
@@ -3674,11 +3849,12 @@ class PowerWalkerUpsCard extends HTMLElement {
         setNodeText(entry.unitEl, info.unitText);
       }
       const hasState = Boolean(info.stateObj);
-      setButtonEnabled(entry.button, hasState);
+      setButtonEnabled(entry.button, hasState || this._editorPreview);
       setAttr(entry.button, "data-entity", hasState ? info.entityId : "");
       setAttr(entry.button, "data-state", info.available ? "ok" : info.status);
       const label = displayRoleLabel(lang, entry.role, view.phaseCount);
-      setAttr(entry.button, "aria-label", t(lang, "aria.open", { label }) + `: ${displayText}`);
+      const action = this._editorPreview ? t(lang, "editor.preview_aria", { label }) : (t(lang, "aria.open", { label }) + `: ${displayText}`);
+      setAttr(entry.button, "aria-label", action);
     }
 
     const batteryTestTile = refs.node.battery_test_resultTile;
@@ -3702,7 +3878,9 @@ class PowerWalkerUpsCard extends HTMLElement {
     setAttr(refs.node.loadGauge, "data-active-ticks", String(view.load.activeTicks));
     toggleHidden(refs.node.loadWarning, !view.load.warning);
     this._updateText("loadWarning", view.load.warningLabel);
-    setAttr(refs.node.loadTile, "aria-label", t(lang, "aria.load", { value: view.load.text }));
+    setAttr(refs.node.loadTile, "aria-label", this._editorPreview
+      ? t(lang, "editor.preview_aria", { label: displayRoleLabel(lang, "output_load_r", view.phaseCount) })
+      : t(lang, "aria.load", { value: view.load.text }));
 
     /* Battery tile: liquid height equals the real percentage; unavailable stays a dash and is not animated */
     setAttr(refs.node.batteryTile, "data-tone", view.battery.tone);
@@ -3718,7 +3896,9 @@ class PowerWalkerUpsCard extends HTMLElement {
     toggleHidden(refs.text.batteryUnit, !view.battery.unitText);
     this._updateText("batteryStatus", view.battery.statusDescription);
     setAttr(refs.node.batteryStatusBox, "data-tone", view.battery.statusTone);
-    setAttr(refs.node.batteryTile, "aria-label", t(lang, "aria.battery", { value: view.battery.text }));
+    setAttr(refs.node.batteryTile, "aria-label", this._editorPreview
+      ? t(lang, "editor.preview_aria", { label: displayRoleLabel(lang, "battery_level", view.phaseCount) })
+      : t(lang, "aria.battery", { value: view.battery.text }));
 
     /* Runtime: HH:MM:SS or a dash, never a fabricated 00:00:00 */
     const runtimeClockOk = Boolean(view.runtime.clock && view.runtime.clock.available);
@@ -3732,7 +3912,9 @@ class PowerWalkerUpsCard extends HTMLElement {
     } else {
       this._updateText("runtimeEmpty", UNKNOWN_VALUE);
     }
-    setAttr(refs.node.runtimeTile, "aria-label", `${t(lang, "label.battery_runtime")}: ${view.runtime.clockText}`);
+    setAttr(refs.node.runtimeTile, "aria-label", this._editorPreview
+      ? t(lang, "editor.preview_aria", { label: displayRoleLabel(lang, "battery_runtime", view.phaseCount) })
+      : `${t(lang, "label.battery_runtime")}: ${view.runtime.clockText}`);
 
     /* Temperature tile and sparkline: compact history, colour reflects only the battery test result */
     const tempInfo = view.roleData.temperature;
@@ -3743,7 +3925,9 @@ class PowerWalkerUpsCard extends HTMLElement {
     setAttr(
       refs.node.tempTile,
       "aria-label",
-      `${displayRoleLabel(lang, "temperature", view.phaseCount)}: ${tempInfo.text}`
+      this._editorPreview
+        ? t(lang, "editor.preview_aria", { label: displayRoleLabel(lang, "temperature", view.phaseCount) })
+        : `${displayRoleLabel(lang, "temperature", view.phaseCount)}: ${tempInfo.text}`
     );
     this._ensureTemperatureHistory(view);
 
@@ -3790,11 +3974,20 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     this._language = "en";
     this._inputs = {};
     this._sectionChecks = {};
+    this._tileChecks = {};
+    this._visibilityGroups = {};
+    this._visibilityRows = {};
+    this._sectionRows = {};
+    this._mappingGroups = {};
     this._nameInput = null;
     this._deviceSelect = null;
     this._deviceSignature = "";
     this._datalist = null;
     this._datalistSignature = "";
+    this._preview = null;
+    this._previewLive = null;
+    this._selectedTarget = null;
+    this._onPreviewClick = (event) => this._handlePreviewClick(event);
   }
 
   setConfig(config) {
@@ -3809,10 +4002,12 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     if (language !== this._language) {
       this._language = language;
       this._rebuild();
+      return;
     }
     if (!this._built) this._build();
     this._updateDeviceOptions();
     this._updateDatalist();
+    this._syncPreview();
   }
 
   get hass() {
@@ -3821,24 +4016,39 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
 
   _build() {
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
-    while (this.shadowRoot.firstChild) {
-      this.shadowRoot.removeChild(this.shadowRoot.firstChild);
-    }
+    while (this.shadowRoot.firstChild) this.shadowRoot.removeChild(this.shadowRoot.firstChild);
     const lang = this._language || "en";
     const style = document.createElement("style");
     style.textContent = STYLES;
     this.shadowRoot.appendChild(style);
 
-    const wrap = createElement("div", "pw-editor");
-    append(wrap, createElement("h3", "", t(lang, "editor.title")));
+    this._inputs = {};
+    this._sectionChecks = {};
+    this._tileChecks = {};
+    this._visibilityGroups = {};
+    this._visibilityRows = {};
+    this._sectionRows = {};
+    this._mappingGroups = {};
+    this._deviceSignature = "";
+    this._datalistSignature = "";
 
+    const shell = createElement("div", "pw-editor");
+    append(shell, createElement("h3", "", t(lang, "editor.title")));
+    const layout = createElement("div", "pw-editor-layout");
+    const controls = createElement("div", "pw-editor-controls");
+
+    /* Primary view: only essentials and explicit presentation controls. */
+    const basic = createElement("section", "pw-editor-panel pw-editor-basic");
+    append(basic, createElement("h4", "", t(lang, "editor.basic_title")));
     const nameField = createElement("div", "pw-field");
     const nameLabel = createElement("label", "", t(lang, "editor.name"));
+    nameLabel.setAttribute("for", "pw-editor-name");
     const nameInput = document.createElement("input");
     nameInput.setAttribute("type", "text");
     nameInput.setAttribute("id", "pw-editor-name");
+    nameInput.setAttribute("autocomplete", "off");
     append(nameField, nameLabel, nameInput);
-    append(wrap, nameField);
+    append(basic, nameField);
     this._nameInput = nameInput;
     nameInput.addEventListener("change", () => this._handleChange());
 
@@ -3848,67 +4058,188 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     const deviceSelect = document.createElement("select");
     deviceSelect.setAttribute("id", "pw-editor-device");
     append(deviceField, deviceLabel, deviceSelect, createElement("div", "pw-hint", t(lang, "editor.device_hint")));
-    append(wrap, deviceField);
+    append(basic, deviceField);
     this._deviceSelect = deviceSelect;
-    this._deviceSignature = "";
     deviceSelect.addEventListener("change", () => this._handleChange());
+    append(controls, basic);
 
-    const sectionsField = createElement("div", "pw-field");
-    append(sectionsField, createElement("label", "", t(lang, "editor.sections")));
-    const sectionChecks = createElement("div", "pw-section-checks");
-    this._sectionChecks = {};
-    for (const section of SECTIONS) {
-      const checkWrap = createElement("label", "pw-check");
-      const checkbox = document.createElement("input");
-      checkbox.setAttribute("type", "checkbox");
-      checkbox.setAttribute("data-section", section);
-      append(checkWrap, checkbox, document.createTextNode(t(lang, `section.${section}`)));
-      append(sectionChecks, checkWrap);
-      checkbox.addEventListener("change", () => this._handleChange());
-      this._sectionChecks[section] = checkbox;
-    }
-    append(sectionsField, sectionChecks);
-    append(wrap, sectionsField);
-
-    append(wrap, createElement("div", "pw-hint", t(lang, "editor.entity_hint")));
-    this._inputs = {};
-    for (const group of ROLE_GROUPS) {
+    const visibility = createElement("section", "pw-editor-panel pw-editor-visibility");
+    visibility.setAttribute("aria-labelledby", "pw-editor-visibility-title");
+    const visibilityHead = createElement("div", "pw-editor-section-head");
+    const visibilityTitle = createElement("h4", "", t(lang, "editor.visibility_title"));
+    visibilityTitle.setAttribute("id", "pw-editor-visibility-title");
+    append(visibilityHead, visibilityTitle, createElement("p", "pw-hint", t(lang, "editor.visibility_hint")));
+    append(visibility, visibilityHead);
+    const groups = createElement("div", "pw-visibility-groups");
+    for (const groupKey of VISIBILITY_GROUPS) {
       const details = document.createElement("details");
-      const summary = document.createElement("summary");
-      summary.textContent = t(lang, "editor.group_" + group.key);
-      append(details, summary);
+      details.setAttribute("class", "pw-visibility-group");
+      details.setAttribute("data-visibility-group", groupKey);
+      details.setAttribute("open", "");
+      details.open = true;
+      append(details, createElement("summary", "", t(lang, `section.${groupKey}`)));
+      const body = createElement("div", "pw-visibility-body");
+      if (groupKey === "diagnostics") {
+        const row = createElement("label", "pw-vis-row pw-vis-section-row");
+        row.setAttribute("data-visibility", "diagnostics");
+        row.setAttribute("data-visibility-group", "diagnostics");
+        const checkbox = document.createElement("input");
+        checkbox.setAttribute("type", "checkbox");
+        checkbox.setAttribute("data-section", "diagnostics");
+        checkbox.addEventListener("change", () => this._handleChange());
+        const copy = createElement("span", "pw-vis-copy");
+        append(copy, createElement("span", "pw-vis-name", t(lang, "editor.show_diagnostics")));
+        append(row, checkbox, copy);
+        append(body, row);
+        this._sectionChecks.diagnostics = checkbox;
+        this._sectionRows.diagnostics = row;
+        this._visibilityRows.diagnostics = row;
+      } else {
+        const sectionRow = createElement("label", "pw-vis-row pw-vis-section-row");
+        sectionRow.setAttribute("data-visibility", `section:${groupKey}`);
+        sectionRow.setAttribute("data-visibility-group", groupKey);
+        const sectionCheckbox = document.createElement("input");
+        sectionCheckbox.setAttribute("type", "checkbox");
+        sectionCheckbox.setAttribute("data-section", groupKey);
+        sectionCheckbox.addEventListener("change", () => this._handleChange());
+        const sectionCopy = createElement("span", "pw-vis-copy");
+        append(
+          sectionCopy,
+          createElement("span", "pw-vis-name", `${t(lang, "editor.show_section")} — ${t(lang, `section.${groupKey}`)}`)
+        );
+        append(sectionRow, sectionCheckbox, sectionCopy);
+        append(body, sectionRow);
+        this._sectionChecks[groupKey] = sectionCheckbox;
+        this._sectionRows[groupKey] = sectionRow;
+
+        for (const tile of TILE_DEFINITIONS.filter((definition) => definition.group === groupKey)) {
+          const row = createElement("label", "pw-vis-row");
+          row.setAttribute("data-visibility", tile.id);
+          row.setAttribute("data-visibility-group", groupKey);
+          const checkbox = document.createElement("input");
+          checkbox.setAttribute("type", "checkbox");
+          checkbox.setAttribute("data-tile", tile.id);
+          checkbox.addEventListener("change", () => this._handleChange());
+          const copy = createElement("span", "pw-vis-copy");
+          append(
+            copy,
+            createElement("span", "pw-vis-name", displayRoleLabel(lang, tile.id, 1)),
+            createElement("span", "pw-vis-role", tile.id)
+          );
+          append(row, checkbox, copy);
+          append(body, row);
+          this._tileChecks[tile.id] = checkbox;
+          this._visibilityRows[tile.id] = row;
+        }
+      }
+      append(details, body);
+      append(groups, details);
+      this._visibilityGroups[groupKey] = details;
+    }
+    append(visibility, groups);
+    append(controls, visibility);
+
+    /* Advanced mapping is complete but does not dominate the default view. */
+    const advanced = document.createElement("details");
+    advanced.setAttribute("class", "pw-editor-advanced");
+    advanced.setAttribute("data-editor-advanced", "mapping");
+    const advancedSummary = document.createElement("summary");
+    append(
+      advancedSummary,
+      createElement("span", "pw-advanced-kicker", t(lang, "editor.advanced_kicker")),
+      createElement("span", "pw-advanced-title", t(lang, "editor.entities"))
+    );
+    const mapping = createElement("div", "pw-mapping-content");
+    append(
+      mapping,
+      createElement("p", "pw-mapping-description", t(lang, "editor.mapping_description")),
+      createElement("p", "pw-mapping-override", t(lang, "editor.mapping_override"))
+    );
+    for (const group of MAPPING_GROUPS) {
+      const groupDetails = document.createElement("details");
+      groupDetails.setAttribute("class", "pw-mapping-group");
+      groupDetails.setAttribute("data-mapping-group", group.key);
+      append(groupDetails, createElement("summary", "", t(lang, `editor.group_${group.key}`)));
+      const rows = createElement("div", "pw-mapping-rows");
       for (const role of group.roles) {
         const row = createElement("div", "pw-editor-row");
+        row.setAttribute("data-mapping-role", role);
         const label = document.createElement("label");
-        label.textContent = `${t(lang, `label.${role}`)} (${role})`;
+        label.setAttribute("for", `pw-editor-${role}`);
+        const inputId = `pw-editor-${role}`;
+        append(
+          label,
+          createElement("span", "pw-map-name", displayRoleLabel(lang, role, 1)),
+          createElement("code", "pw-map-technical", DEFAULT_ENTITIES[role])
+        );
         const input = document.createElement("input");
         input.setAttribute("type", "text");
+        input.setAttribute("id", inputId);
         input.setAttribute("list", "pw-editor-entities");
         input.setAttribute("data-role", role);
         input.setAttribute("placeholder", t(lang, "editor.placeholder"));
+        input.setAttribute("autocomplete", "off");
+        input.setAttribute("autocapitalize", "none");
+        input.setAttribute("spellcheck", "false");
         input.addEventListener("change", () => this._handleChange());
         this._inputs[role] = input;
         append(row, label, input);
-        append(details, row);
+        append(rows, row);
       }
-      // Place all role inputs in their primary group only; groups partition roles.
-      append(wrap, details);
+      append(groupDetails, rows);
+      append(mapping, groupDetails);
+      this._mappingGroups[group.key] = groupDetails;
     }
+    append(advanced, advancedSummary, mapping);
+    append(controls, advanced);
 
     const datalist = document.createElement("datalist");
     datalist.setAttribute("id", "pw-editor-entities");
-    append(wrap, datalist);
+    append(controls, datalist);
     this._datalist = datalist;
-    this.shadowRoot.appendChild(wrap);
+
+    /* Live read-only card preview on the right. */
+    const previewPanel = document.createElement("aside");
+    previewPanel.setAttribute("class", "pw-editor-preview-panel");
+    previewPanel.setAttribute("aria-labelledby", "pw-editor-preview-title");
+    const previewHead = createElement("div", "pw-editor-preview-head");
+    const previewTitle = createElement("h4", "", t(lang, "editor.preview_title"));
+    previewTitle.setAttribute("id", "pw-editor-preview-title");
+    append(previewHead, previewTitle, createElement("p", "pw-hint", t(lang, "editor.preview_hint")));
+    const previewStage = createElement("div", "pw-preview-stage");
+    previewStage.setAttribute("role", "group");
+    previewStage.setAttribute("aria-label", t(lang, "editor.preview_label"));
+    const preview = document.createElement("powerwalker-ups-card");
+    preview.setAttribute("id", "pw-editor-preview");
+    preview.setAttribute("data-editor-preview", "true");
+    preview._editorPreview = true;
+    preview.addEventListener("click", this._onPreviewClick, true);
+    append(previewStage, preview);
+    const live = createElement("p", "pw-editor-live", "");
+    live.setAttribute("role", "status");
+    live.setAttribute("aria-live", "polite");
+    live.setAttribute("aria-atomic", "true");
+    append(previewPanel, previewHead, previewStage, live);
+    this._preview = preview;
+    this._previewLive = live;
+
+    append(layout, controls, previewPanel);
+    append(shell, layout);
+    this.shadowRoot.appendChild(shell);
     this._built = true;
   }
 
   _rebuild() {
+    const selected = this._selectedTarget;
     this._built = false;
+    this._selectedTarget = null;
     this._build();
     if (this._config) this._fill();
     this._updateDeviceOptions();
     this._updateDatalist();
+    if (selected && this._visibilityRows[selected]) {
+      this._selectTarget(selected, { scroll: false, focus: false, announce: false });
+    }
   }
 
   _fill() {
@@ -3920,11 +4251,117 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
       const checkbox = this._sectionChecks[section];
       if (checkbox) checkbox.checked = this._config.sections[section] !== false;
     }
+    for (const tile of TILE_IDS) {
+      const checkbox = this._tileChecks[tile];
+      if (checkbox) checkbox.checked = this._config.tiles[tile] !== false;
+    }
     for (const role of Object.keys(DEFAULT_ENTITIES)) {
       const input = this._inputs[role];
       if (!input) continue;
       input.value = (this._config.entities && this._config.entities[role]) || "";
     }
+    this._syncPreview();
+  }
+
+  _previewConfig() {
+    const sections = {};
+    for (const section of SECTIONS) sections[section] = true;
+    const tiles = {};
+    for (const tile of TILE_IDS) tiles[tile] = true;
+    // Stable property order keeps semantic equality stable when visibility changes.
+    return {
+      type: `custom:${CARD_TYPE}`,
+      name: this._config.name || "",
+      device_id: this._config.device_id || "",
+      entities: Object.assign({}, this._config.entities),
+      sections,
+      tiles,
+    };
+  }
+
+  _syncPreview() {
+    if (!this._built || !this._preview || !this._config) return;
+    this._preview._editorPreview = true;
+    this._preview.setConfig(this._previewConfig());
+    if (this._hass) this._preview.hass = this._hass;
+    this._applyPreviewDecorations();
+  }
+
+  _applyPreviewDecorations() {
+    const root = this._preview && this._preview.shadowRoot;
+    if (!root || typeof root.querySelectorAll !== "function" || !this._config) return;
+    for (const tile of TILE_DEFINITIONS) {
+      const node = root.querySelector(`[data-editor-tile="${tile.id}"]`);
+      if (!node) continue;
+      const visible = this._config.tiles[tile.id] !== false && this._config.sections[tile.section] !== false;
+      toggleClass(node, "pw-editor-tile-hidden", !visible);
+      toggleClass(node, "pw-editor-tile-selected", this._selectedTarget === tile.id);
+      setAttr(node, "data-editor-hidden", visible ? "false" : "true");
+    }
+    const diagnostics = root.querySelector('[data-editor-tile="diagnostics"]');
+    if (diagnostics) {
+      const visible = this._config.sections.diagnostics !== false;
+      toggleClass(diagnostics, "pw-editor-tile-hidden", !visible);
+      toggleClass(diagnostics, "pw-editor-tile-selected", this._selectedTarget === "diagnostics");
+      setAttr(diagnostics, "data-editor-hidden", visible ? "false" : "true");
+    }
+  }
+
+  _handlePreviewClick(event) {
+    const path = event && typeof event.composedPath === "function" ? event.composedPath() : [];
+    let tileNode = null;
+    for (const candidate of path) {
+      if (candidate && candidate.nodeType === 1 && typeof candidate.hasAttribute === "function" && candidate.hasAttribute("data-editor-tile")) {
+        tileNode = candidate;
+        break;
+      }
+    }
+    if (!tileNode && event && event.target && typeof event.target.closest === "function") {
+      tileNode = event.target.closest("[data-editor-tile]");
+    }
+    if (!tileNode) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (typeof event.stopImmediatePropagation === "function") event.stopImmediatePropagation();
+    const target = tileNode.getAttribute("data-editor-tile");
+    if (target) this._navigateTo(target);
+  }
+
+  _navigateTo(target) {
+    return this._selectTarget(target, { scroll: true, focus: true, announce: true });
+  }
+
+  _selectTarget(target, options = {}) {
+    const row = this._visibilityRows[target];
+    if (!row) return false;
+    const lang = this._language || "en";
+    for (const candidate of Object.values(this._visibilityRows)) {
+      toggleClass(candidate, "is-highlighted", false);
+    }
+    this._selectedTarget = target;
+    const tile = TILE_BY_ID[target];
+    const groupKey = target === "diagnostics" ? "diagnostics" : tile.group;
+    const group = this._visibilityGroups[groupKey];
+    if (group) {
+      group.open = true;
+      group.setAttribute("open", "");
+    }
+    toggleClass(row, "is-highlighted", true);
+    if (options.scroll !== false && typeof row.scrollIntoView === "function") {
+      const reduced = typeof window !== "undefined" && typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      row.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center", inline: "nearest" });
+    }
+    const control = target === "diagnostics" ? this._sectionChecks.diagnostics : this._tileChecks[target];
+    if (options.focus !== false && control && typeof control.focus === "function") {
+      control.focus({ preventScroll: true });
+    }
+    if (options.announce !== false && this._previewLive) {
+      const readable = target === "diagnostics" ? t(lang, "section.diagnostics") : displayRoleLabel(lang, target, 1);
+      this._previewLive.textContent = t(lang, "editor.nav_announce", { label: readable });
+    }
+    this._applyPreviewDecorations();
+    return true;
   }
 
   _updateDeviceOptions() {
@@ -3978,6 +4415,7 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
       name: this._nameInput ? this._nameInput.value.trim() : this._config.name,
       entities: Object.assign({}, this._config.entities),
       sections: Object.assign({}, this._config.sections),
+      tiles: Object.assign({}, this._config.tiles),
     });
     const deviceId = this._deviceSelect ? String(this._deviceSelect.value || "").trim() : (this._config.device_id || "");
     if (deviceId) next.device_id = deviceId;
@@ -3993,12 +4431,18 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
       const checkbox = this._sectionChecks[section];
       if (checkbox) next.sections[section] = Boolean(checkbox.checked);
     }
+    for (const tile of TILE_IDS) {
+      const checkbox = this._tileChecks[tile];
+      if (checkbox) next.tiles[tile] = Boolean(checkbox.checked);
+    }
     this._config = next;
+    this._syncPreview();
     const event = new CustomEvent("config-changed", {
       detail: {
         config: Object.assign({}, next, {
           entities: Object.assign({}, next.entities),
           sections: Object.assign({}, next.sections),
+          tiles: Object.assign({}, next.tiles),
         }),
       },
       bubbles: true,
@@ -4007,7 +4451,6 @@ class PowerWalkerUpsCardEditor extends HTMLElement {
     this.dispatchEvent(event);
   }
 }
-
 /* Strings with a missing translation are treated as test failures in the harness. */
 const INTERNALS = {
   VERSION: CARD_VERSION,
@@ -4026,6 +4469,11 @@ const INTERNALS = {
   BATTERY_TEST_DATE_ATTRS,
   DEFAULT_ENTITIES,
   ROLE_GROUPS,
+  MAPPING_GROUPS,
+  TILE_DEFINITIONS,
+  TILE_IDS,
+  TILE_BY_ID,
+  VISIBILITY_GROUPS,
   WARNING_ROLES,
   INFO_WARNINGS,
   SECTIONS,
