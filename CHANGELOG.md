@@ -2,7 +2,7 @@
 
 Wszystkie istotne zmiany w projekcie są dokumentowane w tym pliku. Format oparty na Keep a Changelog; wersjonowanie semver.
 
-## [3.0.0] — 2026-12-28 (przygotowane, nieopublikowane)
+## [3.0.0] — 2026-12-28
 
 Główne wydanie wizualne: kompletna warstwa sterowana aktywnym motywem Home Assistant lub Halcyon, bez własnej palety statusów i bez zależności runtime od motywu. Schemat konfiguracji i zachowanie funkcjonalne pozostają wstecznie kompatybilne z 2.5.0; zmienia się wyłącznie repozytorium karty. Produkcyjny Home Assistant, integracja, UPS, Modbus, Waveshare, dashboardy i automatyzacje nie są zmieniane.
 
@@ -21,7 +21,7 @@ Główne wydanie wizualne: kompletna warstwa sterowana aktywnym motywem Home Ass
 
 - `npm run check`: składnia, walidacja pakietu i **7569 kontroli Node**, w tym brak literalnej palety/gradientów, fallbacki wszystkich prywatnych tokenów, opcjonalny połysk, neutralne alerty i media preferencji.
 - **29 testów w rzeczywistym headless Firefox**: pełna macierz 44 wariantów (21 bazowych motywów Halcyon × gradienty ON/OFF + HA Light/Dark) na żywo w jednym dokumencie, kontrasty, cienie, promienie, typografia, sheen ON/OFF, alerty/przeciążenie, Diagnostyka i edytor we wszystkich bazowych motywach, pełna regresja funkcji. Bez screenshotów.
-- Wyniki Chromium, ryzyka i ograniczenia weryfikacji opisuje raport wdrożeniowy; wersja pozostaje przygotowana do publikacji dopiero po końcowych kontrolach i zgodzie właściciela. Zmiany na produkcyjnym HAOS nie były wykonywane.
+- CI na `main`: oba wymagane joby zakończone sukcesem — Node/package oraz rzeczywisty Firefox ESR. Wersja 3.0.0 opublikowana z tagiem `v3.0.0`; Chromium nie było ponownie uruchamiane dla tej zmiany wizualnej. Zmiany na produkcyjnym HAOS nie były wykonywane.
 
 ## [2.5.0] — 2026-12-28
 
