@@ -7,7 +7,7 @@
 "use strict";
 
 const CARD_TYPE = "powerwalker-ups-card";
-const CARD_VERSION = "3.1.0";
+const CARD_VERSION = "3.2.0";
 const UNKNOWN_VALUE = "—";
 const OFFICIAL_MODEL = "PowerWalker VFI 1500 ICT IoT";
 const COMMERCIAL_MODEL_NAMES = Object.freeze({ "RT 1.5K": OFFICIAL_MODEL });
@@ -2096,42 +2096,54 @@ ha-card.pw-card {
   padding: calc(22px * var(--pw-pad));
 }
 
-/* Header: title box and status top row mirrored from WANAS Adaptive (card-header / top-row) */
+/* Header follows the Rekuperacja reference: centered title and a non-shrinking action group.
+   A zero title basis lets a long device name wrap in its own column without pushing the action onto a new row. */
 .pw-header {
   display: flex;
-  flex-wrap: nowrap;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
   min-width: 0;
   min-height: 48px;
   margin: 0 0 12px;
 }
-.pw-battery-test-action {
-  appearance: none;
-  box-sizing: border-box;
+.pw-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
+  margin-left: auto;
+}
+.pw-battery-test-action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   border: 0;
-  border-radius: var(--pw-circle);
-  background: var(--pw-surface-2);
-  box-shadow: var(--pw-well-shadow, var(--pw-tile-shadow));
-  color: var(--pw-muted);
+  border-radius: 50%;
+  background: var(--halcyon-surface-2, color-mix(in srgb, var(--primary-color, CanvasText) 8%, var(--card-background-color, Canvas)));
+  color: var(--halcyon-muted, var(--secondary-text-color, CanvasText));
   cursor: not-allowed;
-  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
 }
-.pw-battery-test-action:not(:disabled) { color: var(--pw-accent-text); cursor: pointer; }
-.pw-battery-test-action:not(:disabled):hover { background: var(--pw-surface-3); box-shadow: var(--pw-well-shadow); }
-.pw-battery-test-action:not(:disabled):active { background: var(--pw-surface-accent); transform: scale(0.96); }
-.pw-battery-test-action:disabled { opacity: 0.58; }
+.pw-battery-test-action .pw-icon { width: 22px; height: 22px; --mdc-icon-size: 22px; font-size: 22px; line-height: 22px; }
+.pw-battery-test-action:not(:disabled) { cursor: pointer; }
+.pw-battery-test-action:not(:disabled):hover {
+  background: color-mix(in srgb, var(--primary-color, CanvasText) 16%, var(--halcyon-surface-2, var(--card-background-color, Canvas)));
+  color: var(--halcyon-text, var(--primary-text-color, CanvasText));
+}
+.pw-battery-test-action:disabled { opacity: 0.5; cursor: not-allowed; }
+.pw-battery-test-action:focus-visible { outline: 2px solid var(--primary-color, CanvasText); outline-offset: 2px; }
 .pw-title {
   margin: 0;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   color: var(--pw-text);
   font-family: var(--pw-font-heading);
   font-size: var(--pw-fs-xl);
@@ -2750,8 +2762,6 @@ ha-card.pw-card {
   }
   .pw-gauge-tick { stroke: CanvasText !important; }
   .pw-gauge-tick.is-on { stroke: Highlight !important; }
-  .pw-battery-test-action { border: 1px solid CanvasText; background: Canvas; box-shadow: none; color: CanvasText; opacity: 1; }
-  .pw-battery-test-action .pw-icon { color: CanvasText; }
   .pw-test-result-tile .pw-icon-well { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
   .pw-connection[data-tone="ok"] .pw-pill-dot,
   .pw-work-status[data-tone="ok"] .pw-pill-dot { background: Highlight; }
@@ -3158,8 +3168,7 @@ summary:focus-visible {
   .pw-load-tile:active:not(:disabled),
   .pw-battery-tile:active:not(:disabled),
   .pw-runtime-tile:active:not(:disabled),
-  .pw-metric-tile:active:not(:disabled),
-  .pw-battery-test-action:active:not(:disabled) { transform: none; }
+  .pw-metric-tile:active:not(:disabled) { transform: none; }
 }
 
 /* Editor styles. Home Assistant owns the only card preview outside this shadow root. */
@@ -3891,8 +3900,10 @@ class PowerWalkerUpsCard extends HTMLElement {
     batteryTestAction.setAttribute("data-battery-test-action", "unavailable");
     batteryTestAction.setAttribute("title", t(lang, "action.run_battery_test"));
     batteryTestAction.setAttribute("aria-label", t(lang, "action.run_battery_test"));
-    append(batteryTestAction, createIcon("mdi:battery-check", "pw-icon-sm"));
-    append(header, title, batteryTestAction);
+    append(batteryTestAction, createIcon("mdi:battery-check"));
+    const headerActions = createElement("div", "pw-header-actions");
+    append(headerActions, batteryTestAction);
+    append(header, title, headerActions);
     append(root, header);
     this._refs.node.header = header;
     this._refs.node.batteryTestAction = batteryTestAction;

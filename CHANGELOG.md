@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.2.0 — 2026-12-28
+
+- Header geometry aligned with the Rekuperacja reference: centered wrapping title, 44 × 44 px round action, 22 px icon and matching hover/focus treatment.
+- Preserved existing configuration and theme-driven card behaviour.
+
 ## 3.1.0 — 2026-12-28
 
 - Green status dot only for confirmed communication and confirmed line mode.
