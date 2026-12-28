@@ -20,7 +20,7 @@ A read-only Lovelace card for PowerWalker UPS devices created by the companion [
 
 1. Copy `dist/powerwalker-ups-card.js` to `/config/www/powerwalker-ups-card/powerwalker-ups-card.js`.
 2. Open **Settings → Dashboards → Resources → Add resource**.
-3. Enter `/local/powerwalker-ups-card/powerwalker-ups-card.js?v=3.2.0` and choose **JavaScript module**.
+3. Enter `/local/powerwalker-ups-card/powerwalker-ups-card.js?v=3.2.1` and choose **JavaScript module**.
 4. Refresh the dashboard.
 
 ## Configuration

@@ -7,7 +7,7 @@
 "use strict";
 
 const CARD_TYPE = "powerwalker-ups-card";
-const CARD_VERSION = "3.2.0";
+const CARD_VERSION = "3.2.1";
 const UNKNOWN_VALUE = "—";
 const OFFICIAL_MODEL = "PowerWalker VFI 1500 ICT IoT";
 const COMMERCIAL_MODEL_NAMES = Object.freeze({ "RT 1.5K": OFFICIAL_MODEL });
@@ -2039,6 +2039,8 @@ const STYLES = `
   --pw-tile-shadow: var(--halcyon-tile-shadow, none);
   --pw-well-shadow: var(--halcyon-well-shadow, var(--pw-tile-shadow));
   --pw-on-shadow: var(--halcyon-on-shadow, var(--halcyon-tile-shadow, none));
+  --pw-icon-well-bg: var(--halcyon-surface, color-mix(in srgb, var(--primary-text-color, CanvasText) 8%, transparent));
+  --pw-icon-well-ink: var(--halcyon-text-2, var(--secondary-text-color, CanvasText));
   --pw-accent: var(--halcyon-accent, var(--primary-color, var(--accent-color, var(--pw-text))));
   --pw-accent-text: var(--halcyon-accent-text, var(--pw-accent));
   /* Deliberate green exception: only verified connection and confirmed line mode use this dot. */
@@ -2631,7 +2633,7 @@ ha-card.pw-card {
 }
 .pw-metric-tile .pw-tile-head { color: var(--pw-muted); }
 .pw-measure-tile .pw-tile-head { gap: 10px; }
-/* Icon wells use the active theme accent as a quiet tint, never a status palette. */
+/* Neutral icon discs follow the reference: theme surface and secondary ink, never accent or status colors. */
 .pw-icon-well {
   display: inline-flex;
   align-items: center;
@@ -2642,8 +2644,8 @@ ha-card.pw-card {
   aspect-ratio: 1 / 1;
   overflow: hidden;
   border-radius: var(--pw-circle);
-  background: color-mix(in srgb, var(--pw-accent) 14%, transparent);
-  color: var(--pw-accent-text);
+  background: var(--pw-icon-well-bg);
+  color: var(--pw-icon-well-ink);
   line-height: 0;
 }
 .pw-icon-well .pw-icon { width: 18px; height: 18px; --mdc-icon-size: 18px; color: inherit; }
@@ -2708,12 +2710,6 @@ ha-card.pw-card {
 .pw-test-result-tile[data-test-tone="neutral"] {
   background-color: var(--pw-surface-2);
   background-image: none;
-}
-.pw-test-result-tile[data-test-tone="ok"] .pw-icon-well,
-.pw-test-result-tile[data-test-tone="danger"] .pw-icon-well {
-  color: var(--pw-test-ink);
-  background: color-mix(in srgb, var(--pw-test-ink) 16%, transparent);
-  box-shadow: none;
 }
 .pw-test-result-tile[data-test-tone="ok"]:hover:not(:disabled),
 .pw-test-result-tile[data-test-tone="danger"]:hover:not(:disabled) {
@@ -2811,8 +2807,8 @@ ha-card.pw-card {
   width: 34px;
   height: 34px;
   border-radius: var(--pw-circle);
-  color: var(--pw-accent-text);
-  background: color-mix(in srgb, var(--pw-accent) 14%, transparent);
+  color: var(--pw-icon-well-ink);
+  background: var(--pw-icon-well-bg);
 }
 .pw-delta-bubble .pw-icon { width: 18px; height: 18px; --mdc-icon-size: 18px; color: inherit; }
 .pw-temp-tile .pw-tile-name {

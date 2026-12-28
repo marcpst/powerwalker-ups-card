@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.2.1 — 2026-12-28
+
+- Metric tiles and the temperature tile use neutral theme-surface icon discs with secondary-text icons, matching the Rekuperacja reference instead of accent-tinted circles.
+- Kept tile geometry, typography, values, chart colors and the 3.2.0 header unchanged.
+
 ## 3.2.0 — 2026-12-28
 
 - Header geometry aligned with the Rekuperacja reference: centered wrapping title, 44 × 44 px round action, 22 px icon and matching hover/focus treatment.
