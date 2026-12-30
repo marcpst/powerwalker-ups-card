@@ -1,12 +1,17 @@
 {
   "name": "powerwalker-ups-card",
-  "version": "3.2.1",
+  "version": "3.3.0",
   "private": true,
-  "description": "Read-only PowerWalker UPS Lovelace card for Home Assistant",
+  "description": "Independent read-only PowerWalker UPS Lovelace card for Home Assistant with optional Halcyon visual styling",
   "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
+    "build": "node scripts/build.cjs",
     "syntax": "node --check dist/powerwalker-ups-card.js",
     "validate": "node scripts/validate-package.cjs",
-    "check": "npm run syntax && npm run validate"
+    "test": "node tests/card-functional.cjs",
+    "check": "npm run build && npm run syntax && npm run validate && npm test"
   }
 }
