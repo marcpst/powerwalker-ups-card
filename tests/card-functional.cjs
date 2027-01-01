@@ -32,7 +32,7 @@ function states(values) {
 }
 
 // Registration, version and pure formatting contracts.
-ok(I.VERSION === pkg.version && I.VERSION === "3.3.3", "runtime version matches package version");
+ok(I.VERSION === pkg.version && I.VERSION === "3.3.4", "runtime version matches package version");
 ok(I.CARD_TYPE === "powerwalker-ups-card" && I.OFFICIAL_MODEL === "PowerWalker VFI 1500 ICT IoT", "custom card type and supported model are preserved");
 ok(I.GAUGE_TICKS === 24, "load gauge keeps 24 ticks");
 ok(I.normalizeLanguage({ locale: { language: "pl-PL" } }) === "pl" && I.normalizeLanguage({ language: "de" }) === "en", "language normalization");
@@ -228,6 +228,22 @@ ok(rule(".pw-runtime-tile:hover:not(:disabled)") === "" && /\[data-on-battery="t
 ok(/\[data-on-battery="true"\]:active/.test(embeddedCss), "active pressed styling is scoped to battery mode");
 ok(sourceCode.includes('setAttr(refs.node.runtimeTile, "data-on-battery", view.workMode.state === "battery" ? "true" : "false")'), "runtime DOM state is derived from workMode.state");
 ok(runtimeBase.includes("min-height: 96px") && /padding:\s*calc\(clamp\(8px, 8cqw, 11px\) \* var\(--halcyon-pad, 1\)\) calc\(clamp\(8px, 9cqw, 13px\) \* var\(--halcyon-pad, 1\)\)/.test(runtimeBase), "runtime tile geometry and padding remain unchanged");
+ok(/gap:\s*calc\(5px \* var\(--halcyon-gap, 1\)\)/.test(runtimeBase), "runtime tile gap follows the Halcyon gap factor like Power Outages");
+const runtimeMainRule = rule(".pw-runtime-main");
+ok(/display:\s*flex/.test(runtimeMainRule) && /flex-direction:\s*column/.test(runtimeMainRule) && /align-items:\s*center/.test(runtimeMainRule) && /justify-content:\s*center/.test(runtimeMainRule) && /min-height:\s*0/.test(runtimeMainRule) && /padding-block:\s*var\(--pw-gap\)/.test(runtimeMainRule), "runtime-main uses the same centred wrapper and padding-block gap rhythm as Power Outages");
+const runtimeClockRule = rule(".pw-runtime-clock");
+const runtimeEmptyRule = [...embeddedCss.matchAll(/\.pw-runtime-empty\s*\{([^}]*)\}/g)].map((match) => match[1]).find((body) => /margin/.test(body)) || "";
+ok(/margin:\s*0;/.test(runtimeClockRule) && !/margin:\s*auto/.test(runtimeClockRule), "runtime clock no longer relies on auto vertical margins");
+ok(/margin:\s*0;/.test(runtimeEmptyRule) && !/margin:\s*auto/.test(runtimeEmptyRule), "runtime empty state no longer relies on auto vertical margins");
+ok(sourceCode.includes('createElement("span", "pw-runtime-main")') && sourceCode.includes("append(runtimeMain, runtimeClock, runtimeEmpty)") && sourceCode.includes("append(runtimeTile, runtimeHead, runtimeMain)"), "runtime clock and empty state are wrapped in the vertical rhythm container");
+
+// Load gauge: enlarged, right-aligned and vertically centred in the content area.
+const loadGaugeRule = rule(".pw-gauge-wrap");
+ok(/width:\s*clamp\(56px, 36cqw, 176px\)/.test(loadGaugeRule) && /aspect-ratio:\s*1/.test(loadGaugeRule), "load gauge uses the enlarged responsive proportional width");
+ok(/align-self:\s*center/.test(loadGaugeRule) && /justify-self:\s*end/.test(loadGaugeRule), "load gauge remains right-aligned and centred vertically across the tile content");
+const narrowGaugeRule = rule(".pw-load-tile .pw-gauge-wrap");
+ok(/width:\s*clamp\(44px, 42cqw, 64px\)/.test(narrowGaugeRule) && !/align-self:\s*end/.test(narrowGaugeRule) && !/grid-row:\s*2/.test(narrowGaugeRule), "narrow load tile keeps the enlarged gauge centred instead of bottom-aligning it");
+ok(/stroke:\s*var\(--pw-gauge-idle\)/.test(rule(".pw-gauge-tick")) && /stroke:\s*var\(--pw-gauge-active\)/.test(rule(".pw-gauge-tick.is-on")), "gauge segment colours and semantics remain unchanged");
 
 // Battery tile cleanup and genuine vertical centring.
 ok(!embeddedCss.includes("pw-battery-status") && !embeddedCss.includes("pw-status-dot") && !sourceCode.includes("batteryStatusBox") && !sourceCode.includes('_updateText("batteryStatus"'), "duplicated battery status description is removed from the battery tile DOM and styles");
@@ -255,14 +271,15 @@ ok(sourceCode.includes("const tileNode = refs.node[tile.ref || `${tile.id}Tile`]
 // Battery wave: CSS-only left-to-right phase, row stagger, smooth loop and reduced-motion support.
 const batterySegmentRule = rule(".pw-battery-segment");
 ok(/filter:\s*brightness\(0\.9\)/.test(batterySegmentRule) && /animation:\s*pw-battery-wave 3\.2s linear infinite/.test(batterySegmentRule), "battery squares use the calm linear CSS brightness wave");
+ok(/--pw-wave-lift:\s*clamp\(1\.5px, 0\.7cqw, 3px\)/.test(batterySegmentRule) && /transform:\s*translateY\(0\)/.test(batterySegmentRule), "battery squares define a responsive vertical lift and rest transform");
 ok(/animation-delay:\s*calc\(\(var\(--pw-wave-col, 0\) \* 0\.045s\) \+ \(var\(--pw-wave-row, 0\) \* 0\.16s\) - 3\.2s\)/.test(batterySegmentRule), "wave phase advances by column and staggers each row with negative delay for seamless start");
 ok(embeddedCss.includes(".pw-battery-segment:nth-child(20n+1) { --pw-wave-col: 0; }") && embeddedCss.includes(".pw-battery-segment:nth-child(20n+20) { --pw-wave-col: 19; }"), "all 20 columns receive increasing wave phase offsets");
 ok(/nth-child\(n\+21\):nth-child\(-n\+40\) \{ --pw-wave-row: 1; \}/.test(embeddedCss) && /nth-child\(n\+81\):nth-child\(-n\+100\) \{ --pw-wave-row: 4; \}/.test(embeddedCss), "all five rows participate with distinct time offsets");
 const waveKeyframes = (embeddedCss.match(/@keyframes pw-battery-wave \{([\s\S]*?)\n\}/) || [])[1] || "";
-ok(/0%, 38%, 62%, 100% \{ filter: brightness\(0\.9\); \}/.test(waveKeyframes) && /50% \{ filter: brightness\(1\.08\); \}/.test(waveKeyframes), "wave keyframes brighten and return to the same resting brightness without hue changes");
-ok(/\.pw-battery-tile\[data-state="unavailable"\] \.pw-battery-segment \{ filter: none; animation: none; \}/.test(embeddedCss), "unavailable battery data stays a static muted representation");
+ok(/0%, 38%, 62%, 100% \{ filter: brightness\(0\.9\); transform: translateY\(0\); \}/.test(waveKeyframes) && /50% \{ filter: brightness\(1\.08\); transform: translateY\(calc\(-1 \* var\(--pw-wave-lift\)\)\); \}/.test(waveKeyframes), "wave keyframes combine the brightness pulse with real vertical lift without new colours");
+ok(/\.pw-battery-tile\[data-state="unavailable"\] \.pw-battery-segment \{ filter: none; transform: none; animation: none; \}/.test(embeddedCss), "unavailable battery data stays a static muted representation without movement");
 const reducedMotionBlock = (embeddedCss.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/) || [])[1] || "";
-ok(/\.pw-battery-segment \{ filter: none !important; animation: none !important; \}/.test(reducedMotionBlock), "prefers-reduced-motion stops the wave and restores the original static colour");
+ok(/\.pw-battery-segment \{ filter: none !important; transform: none !important; animation: none !important; \}/.test(reducedMotionBlock), "prefers-reduced-motion stops movement, filter and animation while restoring the original static colours");
 ok(!/pw-battery-wave[\s\S]*?(?:#[0-9a-f]{3,8}|rgb\(|hsl\()/i.test(waveKeyframes), "wave keyframes introduce no new colours");
 
 console.log(`OK PowerWalker UPS Card ${pkg.version}: ${assertions} functional assertions passed`);

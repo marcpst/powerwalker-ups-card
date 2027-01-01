@@ -7,7 +7,7 @@
 "use strict";
 
 const CARD_TYPE = "powerwalker-ups-card";
-const CARD_VERSION = "3.3.3";
+const CARD_VERSION = "3.3.4";
 const UNKNOWN_VALUE = "—";
 const OFFICIAL_MODEL = "PowerWalker VFI 1500 ICT IoT";
 const COMMERCIAL_MODEL_NAMES = Object.freeze({ "RT 1.5K": OFFICIAL_MODEL });
@@ -2433,7 +2433,7 @@ ha-card.pw-card {
   justify-self: end;
   display: grid;
   place-items: center;
-  width: clamp(36px, 38cqw, 56px);
+  width: clamp(56px, 36cqw, 176px);
   max-width: 100%;
   aspect-ratio: 1;
   color: var(--pw-gauge-active);
@@ -2488,8 +2488,10 @@ ha-card.pw-card {
   min-width: 0;
   aspect-ratio: 1 / 1;
   border-radius: calc(clamp(1px, 0.35cqw, 2.5px) * var(--halcyon-round, 1));
+  --pw-wave-lift: clamp(1.5px, 0.7cqw, 3px);
   background-color: var(--pw-segment-off);
   filter: brightness(0.9);
+  transform: translateY(0);
   transition: background-color 0.25s ease;
   animation: pw-battery-wave 3.2s linear infinite;
   animation-delay: calc((var(--pw-wave-col, 0) * 0.045s) + (var(--pw-wave-row, 0) * 0.16s) - 3.2s);
@@ -2521,11 +2523,11 @@ ha-card.pw-card {
 .pw-battery-segment:nth-child(n+61):nth-child(-n+80) { --pw-wave-row: 3; }
 .pw-battery-segment:nth-child(n+81):nth-child(-n+100) { --pw-wave-row: 4; }
 @keyframes pw-battery-wave {
-  0%, 38%, 62%, 100% { filter: brightness(0.9); }
-  50% { filter: brightness(1.08); }
+  0%, 38%, 62%, 100% { filter: brightness(0.9); transform: translateY(0); }
+  50% { filter: brightness(1.08); transform: translateY(calc(-1 * var(--pw-wave-lift))); }
 }
 .pw-battery-tile[data-state="unavailable"] .pw-battery-segments { opacity: 0.48; }
-.pw-battery-tile[data-state="unavailable"] .pw-battery-segment { filter: none; animation: none; }
+.pw-battery-tile[data-state="unavailable"] .pw-battery-segment { filter: none; transform: none; animation: none; }
 .pw-battery-tile > .pw-tile-head,
 .pw-battery-main { position: relative; z-index: 1; }
 .pw-battery-tile .pw-tile-head { color: var(--pw-ink); font-family: var(--pw-font-label-role); letter-spacing: var(--pw-letter-label); text-transform: var(--pw-label-case); }
@@ -2575,7 +2577,7 @@ ha-card.pw-card {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 5px;
+  gap: calc(5px * var(--halcyon-gap, 1));
   width: 100%;
   min-height: 96px;
   padding: calc(clamp(8px, 8cqw, 11px) * var(--halcyon-pad, 1)) calc(clamp(8px, 9cqw, 13px) * var(--halcyon-pad, 1));
@@ -2621,13 +2623,23 @@ ha-card.pw-card {
 .pw-runtime-tile .pw-runtime-label,
 .pw-runtime-tile .pw-runtime-sep,
 .pw-runtime-tile .pw-runtime-empty { color: var(--pw-runtime-ink); }
+.pw-runtime-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding-block: var(--pw-gap);
+}
 .pw-runtime-clock {
   display: flex;
   align-items: flex-start;
   justify-content: center;
   gap: clamp(2px, 1.2cqw, 5px);
   width: 100%;
-  margin: auto 0;
+  margin: 0;
   color: var(--pw-runtime-ink);
   font-family: var(--pw-font-number-role);
   font-variant-numeric: tabular-nums;
@@ -2666,7 +2678,7 @@ ha-card.pw-card {
   justify-content: center;
   width: 100%;
   min-height: calc(var(--pw-fs-xl) * 1.55);
-  margin: auto 0;
+  margin: 0;
   color: var(--pw-runtime-ink);
   font-weight: var(--pw-fw-body-role);
 }
@@ -2775,7 +2787,7 @@ ha-card.pw-card {
   .pw-work-status[data-tone="ok"] .pw-pill-dot,
   .pw-battery-health[data-tone="ok"] .pw-pill-dot { background: Highlight; }
   .pw-battery-health[data-tone="danger"] .pw-pill-dot { background: CanvasText; }
-  .pw-battery-segment { border: 1px solid CanvasText; background-color: Canvas !important; filter: none !important; animation: none !important; }
+  .pw-battery-segment { border: 1px solid CanvasText; background-color: Canvas !important; filter: none !important; transform: none !important; animation: none !important; }
   .pw-battery-segment.is-filled { background-color: CanvasText !important; }
   .pw-battery-tile[data-state="unavailable"] .pw-battery-segments { opacity: 1; }
   .pw-temp-area { fill: Canvas !important; }
@@ -3148,10 +3160,7 @@ summary:focus-visible {
   .pw-load-tile .pw-tile-name { overflow-wrap: anywhere; }
   .pw-load-tile .pw-load-reading { grid-column: 1; grid-row: 2; align-self: end; }
   .pw-load-tile .pw-gauge-wrap {
-    grid-column: 2;
-    grid-row: 2;
-    align-self: end;
-    width: clamp(28px, 25cqw, 44px);
+    width: clamp(44px, 42cqw, 64px);
   }
 }
 
@@ -3171,7 +3180,7 @@ summary:focus-visible {
   .pw-battery-tile:active:not(:disabled),
   .pw-runtime-tile:active:not(:disabled),
   .pw-metric-tile:active:not(:disabled) { transform: none; }
-  .pw-battery-segment { filter: none !important; animation: none !important; }
+  .pw-battery-segment { filter: none !important; transform: none !important; animation: none !important; }
 }
 
 /* Editor styles. Home Assistant owns the only card preview outside this shadow root. */
@@ -3964,7 +3973,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     const visualGrid = createElement("div", "pw-tile-grid pw-visual-grid");
     visualGrid.setAttribute("data-layout-group", "main");
 
-    /* Load tile: WANAS Adaptive efficiency pattern, 24-tick segment gauge unchanged */
+    /* Load tile: WANAS Adaptive efficiency pattern with the 24-tick segment gauge */
     const loadTile = createElement("button", "pw-load-tile");
     loadTile.setAttribute("type", "button");
     loadTile.setAttribute("data-role", "output_load_r");
@@ -4056,10 +4065,13 @@ class PowerWalkerUpsCard extends HTMLElement {
     );
     const runtimeEmpty = createElement("span", "pw-runtime-empty", UNKNOWN_VALUE);
     runtimeEmpty.setAttribute("hidden", "");
-    append(runtimeTile, runtimeHead, runtimeClock, runtimeEmpty);
+    const runtimeMain = createElement("span", "pw-runtime-main");
+    append(runtimeMain, runtimeClock, runtimeEmpty);
+    append(runtimeTile, runtimeHead, runtimeMain);
     runtimeTile.addEventListener("click", this._onRoleClick);
     this._registerRoleNode("battery_runtime", runtimeTile, this._refs.text.runtimeHours, true, null);
     this._refs.node.runtimeTile = runtimeTile;
+    this._refs.node.runtimeMain = runtimeMain;
     this._refs.node.runtimeClock = runtimeClock;
     this._refs.node.runtimeEmpty = runtimeEmpty;
 

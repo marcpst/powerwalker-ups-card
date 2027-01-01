@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.3.4 — 2027-01-01
+
+### Runtime rhythm, load gauge and physical battery wave
+
+- The runtime tile wraps its clock and empty state in `.pw-runtime-main` with `padding-block: var(--pw-gap)`, zero auto margins and the Halcyon-scaled tile gap, matching the measured vertical rhythm of Power Outages while preserving the existing battery-only highlight and styling.
+- The load gauge uses a larger responsive diameter (`clamp(56px, 36cqw, 176px)`, with `clamp(44px, 42cqw, 64px)` in the narrow tile container), stays right-aligned and is centred vertically in the content area with balanced top and bottom margins. Gauge colours, 24-tick semantics and load calculations are unchanged.
+- The 100-square battery wave now physically lifts each square (`translateY` up to a responsive `clamp(1.5px, 0.7cqw, 3px)`) in sync with the existing brightness phase, column stagger and row stagger. Reduced motion, unavailable data and forced colors disable the transform and animation; active count, order and SOC remain untouched.
+- Extended Node functional contracts to 118 assertions and the optional Chromium visual regression to 2702 assertions with real `getBoundingClientRect()` vertical-motion measurements, live-running animation checks, load gauge size/position/collision checks and runtime spacing checks. Card version: `3.3.4`. Configuration format, entity mapping, Modbus/read-only behaviour, SOC/runtime calculations and publication metadata structure remain unchanged.
+
 ## 3.3.3 — 2027-01-01
 
 ### Runtime highlight, battery health pill and meter wave

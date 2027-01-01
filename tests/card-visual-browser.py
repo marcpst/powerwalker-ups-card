@@ -211,15 +211,72 @@ MEASURE_JS = r'''async ({profile, states, config, width, language, waitMs, sampl
   };
 
   const runtime = q(".pw-runtime-tile");
-  const load = q(".pw-load-tile");
+  const runtimeHeadEl = runtime.querySelector(".pw-tile-head");
+  const runtimeMain = q(".pw-runtime-main");
+  const runtimeClockEl = q(".pw-runtime-clock");
+  const runtimeEmptyEl = q(".pw-runtime-empty");
+  const runtimeMainStyle = getComputedStyle(runtimeMain);
   const rtc = getComputedStyle(runtime);
+  const runtimeRect = rect(runtime), runtimeHeadRect = rect(runtimeHeadEl), runtimeMainRect = rect(runtimeMain);
+  const runtimeClockRect = rect(runtimeClockEl), runtimeEmptyRect = rect(runtimeEmptyEl);
+  const clockVisible = visible(runtimeClockEl);
+  const load = q(".pw-load-tile");
   const loadStyle = getComputedStyle(load);
   const runtimeData = {
     attr: runtime.getAttribute("data-on-battery"), state: runtime.getAttribute("data-state"),
     backgroundColor: rtc.backgroundColor, backgroundImage: rtc.backgroundImage, color: rtc.color,
-    boxShadow: rtc.boxShadow, padding: rtc.padding, minHeight: rtc.minHeight, rect: rect(runtime),
+    boxShadow: rtc.boxShadow, padding: rtc.padding, minHeight: rtc.minHeight, rect: runtimeRect,
     loadBackgroundColor: loadStyle.backgroundColor, loadColor: loadStyle.color, loadBoxShadow: loadStyle.boxShadow,
     loadRect: rect(load),
+    paddingTop: parseFloat(rtc.paddingTop), paddingBottom: parseFloat(rtc.paddingBottom),
+    gap: parseFloat(rtc.gap), headRect: runtimeHeadRect, mainRect: runtimeMainRect,
+    clockRect: runtimeClockRect, emptyRect: runtimeEmptyRect, clockVisible,
+    mainPaddingTop: parseFloat(runtimeMainStyle.paddingTop), mainPaddingBottom: parseFloat(runtimeMainStyle.paddingBottom),
+    mainMinHeight: runtimeMainStyle.minHeight, mainDisplay: runtimeMainStyle.display,
+    mainAlignItems: runtimeMainStyle.alignItems, mainJustifyContent: runtimeMainStyle.justifyContent,
+    clockMargin: getComputedStyle(runtimeClockEl).margin, emptyMargin: getComputedStyle(runtimeEmptyEl).margin,
+    topInset: +(runtimeHeadRect.top - runtimeRect.top).toFixed(3),
+    headToMainGap: +(runtimeMainRect.top - runtimeHeadRect.bottom).toFixed(3),
+    headToClockGap: +(runtimeClockRect.top - runtimeHeadRect.bottom).toFixed(3),
+    bottomInset: +((clockVisible ? runtimeRect.bottom - runtimeClockRect.bottom : runtimeRect.bottom - runtimeEmptyRect.bottom)).toFixed(3),
+    overflow: runtime.scrollWidth > runtime.clientWidth + 1 || runtime.scrollHeight > runtime.clientHeight + 1,
+  };
+  const loadRect = rect(load);
+  const loadPadding = {
+    top: parseFloat(loadStyle.paddingTop), bottom: parseFloat(loadStyle.paddingBottom),
+    left: parseFloat(loadStyle.paddingLeft), right: parseFloat(loadStyle.paddingRight),
+  };
+  const loadContent = {
+    left: loadRect.left + loadPadding.left, right: loadRect.right - loadPadding.right,
+    top: loadRect.top + loadPadding.top, bottom: loadRect.bottom - loadPadding.bottom,
+  };
+  const loadHeadRect = rect(load.querySelector(".pw-tile-head"));
+  const loadReadingEl = load.querySelector(".pw-load-reading");
+  const loadReadingRect = rect(loadReadingEl);
+  const loadGauge = load.querySelector(".pw-gauge-wrap");
+  const loadGaugeStyle = getComputedStyle(loadGauge);
+  const loadGaugeRect = rect(loadGauge);
+  const loadGaugeSvgRect = rect(load.querySelector(".pw-gauge-svg"));
+  const overlaps = (a, b) => a.left < b.right - 0.1 && a.right > b.left + 0.1 && a.top < b.bottom - 0.1 && a.bottom > b.top + 0.1;
+  const loadData = {
+    tileRect: loadRect, content: loadContent, padding: loadPadding, headRect: loadHeadRect,
+    readingRect: loadReadingRect, readingText: loadReadingEl.textContent,
+    gaugeRect: loadGaugeRect, gaugeSvgRect: loadGaugeSvgRect, gaugeWidthCss: loadGaugeStyle.width,
+    gaugeAlignSelf: loadGaugeStyle.alignSelf, gaugeJustifySelf: loadGaugeStyle.justifySelf,
+    gaugeCenterOffsetY: +(((loadGaugeRect.top + loadGaugeRect.bottom) / 2) - ((loadContent.top + loadContent.bottom) / 2)).toFixed(3),
+    gaugeTopMargin: +(loadGaugeRect.top - loadContent.top).toFixed(3),
+    gaugeBottomMargin: +(loadContent.bottom - loadGaugeRect.bottom).toFixed(3),
+    gaugeRightGap: +(loadContent.right - loadGaugeRect.right).toFixed(3),
+    gaugeSizeRatio: +(loadGaugeRect.width / loadRect.width).toFixed(3),
+    columnGap: parseFloat(loadStyle.columnGap),
+    readingGaugeGap: +(loadGaugeRect.left - loadReadingRect.right).toFixed(3),
+    headGaugeOverlap: overlaps(loadHeadRect, loadGaugeRect),
+    readingGaugeOverlap: overlaps(loadReadingRect, loadGaugeRect),
+    readingTextOverflow: loadReadingEl.scrollWidth > loadReadingEl.clientWidth + 1,
+    gaugeInsideContent: within(loadGaugeRect, loadContent, 0.5),
+    gaugeSvgMatches: Math.abs(loadGaugeSvgRect.width - loadGaugeRect.width) <= 0.1 && Math.abs(loadGaugeSvgRect.height - loadGaugeRect.height) <= 0.1,
+    activeTicks: loadGauge.getAttribute("data-active-ticks"),
+    overflow: load.scrollWidth > load.clientWidth + 1 || load.scrollHeight > load.clientHeight + 1,
   };
 
   const pill = q(".pw-battery-health");
@@ -256,7 +313,7 @@ MEASURE_JS = r'''async ({profile, states, config, width, language, waitMs, sampl
   const segmentRects = segments.map(rect);
   const segmentWidths = segmentRects.map((r) => r.width);
   const segmentHeights = segmentRects.map((r) => r.height);
-  const uniqueTops = [...new Set(segmentRects.map((r) => Math.round(r.top * 10) / 10))];
+  const uniqueRows = [...new Set(segments.map((segment) => segment.offsetTop))];
   const uniqueLefts = [...new Set(segmentRects.map((r) => Math.round(r.left * 10) / 10))];
   const batteryData = {
     rect: batteryRect, headRect, mainRect: rect(main), readingRect, meterRect,
@@ -273,13 +330,14 @@ MEASURE_JS = r'''async ({profile, states, config, width, language, waitMs, sampl
     meterFillCount: meter.getAttribute("data-fill-count"),
     meterState: meter.getAttribute("data-state"),
     tileState: tile.getAttribute("data-state"),
-    segmentRows: uniqueTops.length, segmentColumns: uniqueLefts.length,
+    segmentRows: uniqueRows.length, segmentColumns: uniqueLefts.length,
     segmentSquare: {
       minWidth: Math.min(...segmentWidths), maxWidth: Math.max(...segmentWidths),
       minHeight: Math.min(...segmentHeights), maxHeight: Math.max(...segmentHeights),
       aspectDelta: Math.max(...segmentRects.map((r) => Math.abs(r.width - r.height))),
     },
-    squaresInsideMeter: segmentRects.every((r) => within(r, meterRect, 0.5)),
+    squaresInsideTile: segmentRects.every((r) => within(r, batteryRect, 0.5)),
+    squaresAlignWithMeter: segmentRects.every((r) => r.left >= meterRect.left - 0.5 && r.right <= meterRect.right + 0.5 && r.bottom <= meterRect.bottom + 0.5),
     readingInsideTile: within(readingRect, batteryRect, 0.5) && within(headRect, batteryRect, 0.5) && within(meterRect, batteryRect, 0.5),
     padding: getComputedStyle(tile).padding,
     minHeight: getComputedStyle(tile).minHeight,
@@ -289,7 +347,7 @@ MEASURE_JS = r'''async ({profile, states, config, width, language, waitMs, sampl
       const cs = getComputedStyle(segment);
       return {
         name: cs.animationName, duration: cs.animationDuration, timing: cs.animationTimingFunction,
-        iteration: cs.animationIterationCount, delay: cs.animationDelay, filter: cs.filter, backgroundColor: cs.backgroundColor,
+        iteration: cs.animationIterationCount, delay: cs.animationDelay, filter: cs.filter, transform: cs.transform, backgroundColor: cs.backgroundColor,
       };
     }),
   };
@@ -362,6 +420,48 @@ MEASURE_JS = r'''async ({profile, states, config, width, language, waitMs, sampl
       const all = readAt(t);
       return [0, 1, 2, 3, 4].map((row) => +all[row * 20].toFixed(4));
     });
+    const delayMs = segments.map((segment) => parseFloat(getComputedStyle(segment).animationDelay) * 1000);
+    const restRects = [], peakRects = [];
+    for (let i = 0; i < segments.length; i += 1) {
+      anims[i].currentTime = delayMs[i];
+      restRects.push(segments[i].getBoundingClientRect());
+      const col = i % 20, row = Math.floor(i / 20);
+      anims[i].currentTime = 1600 + col * 45 + row * 160;
+      peakRects.push(segments[i].getBoundingClientRect());
+    }
+    const rectLifts = segments.map((_, i) => +(restRects[i].top - peakRects[i].top).toFixed(3));
+    const rectRowLifts = rectLifts.filter((_, i) => i % 20 === 0);
+    const rectRowMatrix = [1600, 1760, 1920, 2080, 2240].map((t) => {
+      anims.forEach((animation) => { animation.currentTime = t; });
+      return [0, 1, 2, 3, 4].map((row) => +(restRects[row * 20].top - segments[row * 20].getBoundingClientRect().top).toFixed(3));
+    });
+    const rectDirection = [1600, 2050, 2455].map((t) => {
+      anims.forEach((animation) => { animation.currentTime = t; });
+      const row = segments.slice(0, 20).map((segment) => segment.getBoundingClientRect().top);
+      const minTop = Math.min(...row);
+      return { t, peakIndices: row.map((value, index) => Math.abs(value - minTop) < 0.01 ? index : null).filter((value) => value !== null), leftTop: +row[0].toFixed(3), rightTop: +row[19].toFixed(3) };
+    });
+    const liftSeries = [];
+    for (let t = 0; t <= 3200; t += 100) {
+      anims.forEach((animation) => { animation.currentTime = t; });
+      liftSeries.push(+(restRects[0].top - segments[0].getBoundingClientRect().top).toFixed(3));
+    }
+    let rectMaxStep = 0;
+    for (let i = 1; i < liftSeries.length; i += 1) rectMaxStep = Math.max(rectMaxStep, Math.abs(liftSeries[i] - liftSeries[i - 1]));
+    const peakWidthDelta = Math.max(...peakRects.map((r, i) => Math.abs(r.width - restRects[i].width)));
+    const peakHeightDelta = Math.max(...peakRects.map((r, i) => Math.abs(r.height - restRects[i].height)));
+    const peakInsideTile = peakRects.every((r) => r.top >= batteryRect.top - 0.5 && r.bottom <= batteryRect.bottom + 0.5 && r.left >= batteryRect.left - 0.5 && r.right <= batteryRect.right + 0.5);
+    const peakClearanceAboveReading = Math.min(...peakRects.map((r) => r.top - readingRect.bottom));
+    let minRowGap = Infinity;
+    for (const t of [0, 800, 1600, 1760, 1920, 2080, 2240, 3095, 3200]) {
+      anims.forEach((animation) => { animation.currentTime = t; });
+      const rects = segments.map((segment) => segment.getBoundingClientRect());
+      for (let row = 0; row < 4; row += 1) {
+        for (let col = 0; col < 20; col += 1) {
+          minRowGap = Math.min(minRowGap, rects[(row + 1) * 20 + col].top - rects[row * 20 + col].bottom);
+        }
+      }
+    }
     const afterCount = segments.filter((segment) => segment.classList.contains("is-filled")).length;
     const afterFill = meter.getAttribute("data-fill-count");
     const afterOrder = segments.map((segment) => segment.className).join("|");
@@ -375,6 +475,10 @@ MEASURE_JS = r'''async ({profile, states, config, width, language, waitMs, sampl
       wrapStart: variations[0].start, wrapEnd: variations[0].end,
       maxStep: Math.max(...variations.map((item) => item.maxStep)),
       direction, rowPeakTimes, rowMatrix,
+      rectLiftMin: Math.min(...rectLifts), rectLiftMax: Math.max(...rectLifts), rectLifts, rectRowLifts,
+      rectRowMatrix, rectDirection, liftSeries, rectMaxStep, peakWidthDelta: +peakWidthDelta.toFixed(3), peakHeightDelta: +peakHeightDelta.toFixed(3),
+      peakInsideTile, peakClearanceAboveReading: +peakClearanceAboveReading.toFixed(3), minRowGap: +minRowGap.toFixed(3),
+      tileOverflow: tile.scrollWidth > tile.clientWidth + 1 || tile.scrollHeight > tile.clientHeight + 1,
       bg0Values: [...new Set(samples.map((sample) => sample.bg0))],
       bg99Values: [...new Set(samples.map((sample) => sample.bg99))],
       beforeCount, afterCount, beforeFill, afterFill, beforeOrder, afterOrder, mutations,
@@ -382,7 +486,7 @@ MEASURE_JS = r'''async ({profile, states, config, width, language, waitMs, sampl
     };
   }
   probe.remove();
-  return { runtime: runtimeData, pill: pillData, battery: batteryData, details, layout, waveSample, expectedNeutral, expectedActive, expectedErrorDot, expectedLiveDot, expectedMuted, expectedStrong };
+  return { runtime: runtimeData, load: loadData, pill: pillData, battery: batteryData, details, layout, waveSample, expectedNeutral, expectedActive, expectedErrorDot, expectedLiveDot, expectedMuted, expectedStrong };
 }'''
 
 
@@ -467,6 +571,29 @@ def main() -> int:
                     check(runtime["color"] == result["expectedNeutral"]["color"] == runtime["loadColor"], f"{label}: runtime text uses the standard tile ink")
                     check(runtime["boxShadow"] == result["expectedNeutral"]["boxShadow"] == runtime["loadBoxShadow"], f"{label}: runtime shadow equals a standard tile")
                     check(runtime["minHeight"] == "96px", f"{label}: runtime minimum height is unchanged")
+                    halcyon_gap = float(THEMES[theme].get("--halcyon-gap", 1))
+                    expected_gap = 12 * halcyon_gap
+                    expected_runtime_gap = 5 * halcyon_gap
+                    check(runtime["mainDisplay"] == "flex" and runtime["mainAlignItems"] == "center" and runtime["mainJustifyContent"] == "center" and runtime["mainMinHeight"] == "0px", f"{label}: runtime-main is a centred flexible wrapper")
+                    check(abs(runtime["mainPaddingTop"] - expected_gap) <= 0.03 and abs(runtime["mainPaddingBottom"] - expected_gap) <= 0.03, f"{label}: runtime-main padding-block equals the shared Halcyon gap ({runtime['mainPaddingTop']}/{runtime['mainPaddingBottom']} vs {expected_gap})")
+                    check(abs(runtime["gap"] - expected_runtime_gap) <= 0.03, f"{label}: runtime tile gap scales with Halcyon ({runtime['gap']} vs {expected_runtime_gap})")
+                    check(runtime["clockMargin"] == "0px" and runtime["emptyMargin"] == "0px", f"{label}: runtime clock and empty state use zero auto margins")
+                    check(abs(runtime["topInset"] - runtime["paddingTop"]) <= 0.03 and abs(runtime["headToMainGap"] - runtime["gap"]) <= 0.03, f"{label}: runtime head sits at the tile padding and is separated from main by the tile gap")
+                    check(abs(runtime["headToClockGap"] - (runtime["gap"] + runtime["mainPaddingTop"])) <= 0.03, f"{label}: clock top spacing combines tile gap and runtime-main padding")
+                    check(abs(runtime["bottomInset"] - (runtime["paddingBottom"] + runtime["mainPaddingBottom"])) <= 0.03, f"{label}: clock bottom spacing combines runtime-main padding and tile padding")
+                    check(abs(runtime["rect"]["height"] - (runtime["paddingTop"] + runtime["headRect"]["height"] + runtime["gap"] + runtime["mainRect"]["height"] + runtime["paddingBottom"])) <= 0.3, f"{label}: runtime height is content-driven by the padded wrapper")
+                    check(runtime["rect"]["height"] > 96 and not runtime["overflow"], f"{label}: runtime tile gains breathing room without overflow")
+
+                    load = result["load"]
+                    check(abs(load["gaugeCenterOffsetY"]) <= 0.5, f"{label}: load gauge is centred vertically in the content area ({load['gaugeCenterOffsetY']})")
+                    check(load["gaugeTopMargin"] >= 16 and load["gaugeBottomMargin"] >= 16 and abs(load["gaugeTopMargin"] - load["gaugeBottomMargin"]) <= 0.5, f"{label}: load gauge keeps balanced top/bottom margins ({load['gaugeTopMargin']}/{load['gaugeBottomMargin']})")
+                    check(abs(load["gaugeRightGap"]) <= 0.5 and load["gaugeAlignSelf"] == "center" and load["gaugeJustifySelf"] == "end", f"{label}: load gauge stays right-aligned and vertically centred")
+                    check(load["gaugeInsideContent"] and load["gaugeSvgMatches"] and not load["overflow"], f"{label}: load gauge fits its content area without clipping")
+                    check(load["gaugeSizeRatio"] >= 0.24, f"{label}: load gauge uses a clearly larger share of tile width ({load['gaugeSizeRatio']})")
+                    minimum_gauge = {360: 44, 390: 50, 640: 80, 1440: 140}[width]
+                    check(load["gaugeRect"]["width"] >= minimum_gauge and abs(load["gaugeRect"]["width"] - load["gaugeRect"]["height"]) <= 0.1, f"{label}: load gauge diameter is at least {minimum_gauge}px and square ({load['gaugeRect']['width']})")
+                    check(not load["headGaugeOverlap"] and not load["readingGaugeOverlap"] and not load["readingTextOverflow"], f"{label}: load gauge does not collide with the label or reading")
+                    check(load["readingGaugeGap"] >= load["columnGap"] - 0.1 and load["activeTicks"] == "21" and "87" in load["readingText"], f"{label}: load reading, 24-tick state and column gap remain intact")
 
                     pill = result["pill"]
                     check(pill["visible"], f"{label}: battery health pill is visible in the header")
@@ -495,7 +622,7 @@ def main() -> int:
                     check(battery["segmentRows"] == 5 and battery["segmentColumns"] == 20, f"{label}: meter geometrically remains 20 × 5")
                     square = battery["segmentSquare"]
                     check(square["maxWidth"] - square["minWidth"] <= 0.1 and square["maxHeight"] - square["minHeight"] <= 0.1 and square["aspectDelta"] <= 0.05, f"{label}: square sizes remain uniform")
-                    check(battery["squaresInsideMeter"] and battery["readingInsideTile"] and not battery["overflow"], f"{label}: battery contents stay inside the tile without overflow")
+                    check(battery["squaresInsideTile"] and battery["squaresAlignWithMeter"] and battery["readingInsideTile"] and not battery["overflow"], f"{label}: battery contents stay inside the tile without overflow")
                     check(abs(battery["rect"]["width"] - battery["loadRect"]["width"]) <= 0.5 and abs(battery["rect"]["height"] - battery["loadRect"]["height"]) <= 0.5, f"{label}: battery shares the row width/height with the load tile")
                     check(battery["minHeight"] == "152px" and battery["padding"] != "0px", f"{label}: battery minimum height and padding remain active")
                     check(result["layout"]["pillInsideTopRow"] and result["layout"]["runtimeInsideTile"] and result["layout"]["batteryInsideTile"], f"{label}: header pill, runtime and battery contents do not overlap")
@@ -529,6 +656,41 @@ def main() -> int:
                         check(sample["beforeCount"] == sample["afterCount"] == 87 and sample["beforeFill"] == sample["afterFill"] == "87" and sample["beforeOrder"] == sample["afterOrder"], f"{label}: wave leaves active count, order and SOC untouched")
                         check(sample["mutations"] == 0, f"{label}: CSS wave causes no DOM mutations or re-renders")
                         check(sample["callsBefore"] == sample["callsAfter"], f"{label}: wave triggers no extra network or history reads")
+                        check(len(sample["rectLifts"]) == 100 and sample["rectLiftMin"] >= 1.4 and sample["rectLiftMax"] <= 3.05, f"{label}: all 100 squares physically change Y position at peak ({sample['rectLiftMin']}–{sample['rectLiftMax']} px)")
+                        check(sample["rectLiftMax"] - sample["rectLiftMin"] <= 0.05, f"{label}: vertical lift amplitude is uniform across the grid")
+                        check(all(value >= 1.4 for value in sample["rectRowLifts"]), f"{label}: every one of the five rows lifts ({sample['rectRowLifts']})")
+                        rect_matrix = sample["rectRowMatrix"]
+                        for row in range(5):
+                            check(abs(rect_matrix[row][row] - sample["rectLiftMax"]) <= 0.02, f"{label}: row {row + 1} reaches full vertical lift at its staggered time ({rect_matrix[row][row]})")
+                            for earlier in range(row):
+                                check(rect_matrix[row][row] > rect_matrix[earlier][row], f"{label}: vertical row {row + 1} moves after row {earlier + 1}")
+                        rect_direction = sample["rectDirection"]
+                        check([item["peakIndices"] for item in rect_direction] == [[0], [10], [19]], f"{label}: physical top position peaks travel left → right ({[item['peakIndices'] for item in rect_direction]})")
+                        check(rect_direction[0]["leftTop"] < rect_direction[0]["rightTop"] and rect_direction[-1]["rightTop"] < rect_direction[-1]["leftTop"], f"{label}: left edge physically rises before right edge")
+                        check(abs(sample["liftSeries"][0]) <= 0.01 and abs(sample["liftSeries"][-1]) <= 0.01 and sample["rectMaxStep"] <= 1.0, f"{label}: vertical lift loop wraps continuously without jumps (max step {sample['rectMaxStep']}px)")
+                        check(min(sample["liftSeries"]) >= -0.01 and max(sample["liftSeries"]) <= sample["rectLiftMax"] + 0.01, f"{label}: vertical movement stays within the subtle lift amplitude")
+                        check(sample["peakInsideTile"] and sample["peakClearanceAboveReading"] >= 2.0, f"{label}: lifted squares are not clipped and do not collide with the reading")
+                        check(sample["peakWidthDelta"] <= 0.05 and sample["peakHeightDelta"] <= 0.05 and not sample["tileOverflow"], f"{label}: transform changes neither square size nor tile overflow")
+                        check(sample["minRowGap"] >= 0.5, f"{label}: vertically moving rows never overlap ({sample['minRowGap']}px minimum gap)")
+
+            # Live running animation: sample real rect tops over time without manipulating animation clocks.
+            live_motion = page.evaluate(r'''async () => {
+              const segments = [...document.getElementById("card").shadowRoot.querySelectorAll(".pw-battery-segment")];
+              const tops = () => segments.map((segment) => segment.getBoundingClientRect().top);
+              const before = tops();
+              await new Promise((resolve) => setTimeout(resolve, 150));
+              const after = tops();
+              const deltas = before.map((value, index) => after[index] - value);
+              return {
+                count: segments.length,
+                moving: deltas.filter((delta) => Math.abs(delta) >= 0.25).length,
+                changed: deltas.filter((delta) => Math.abs(delta) > 0.01).length,
+                maxDelta: Math.max(...deltas.map((delta) => Math.abs(delta))),
+                running: segments.every((segment) => segment.getAnimations().some((animation) => animation.playState === "running")),
+              };
+            }''')
+            check(live_motion["count"] == 100 and live_motion["running"], "live wave: all 100 CSS animations are running")
+            check(live_motion["moving"] >= 4 and live_motion["changed"] >= 5 and live_motion["maxDelta"] >= 0.3, f"live wave: real rect tops move over 150 ms without clock manipulation ({live_motion})")
 
             # Matrix B: battery outage. Checked for every theme × width against the neutral baseline from matrix A.
             battery_results = {}
@@ -589,7 +751,9 @@ def main() -> int:
                     check(battery["tileState"] == "unavailable" and battery["meterState"] == "unavailable" and battery["filledCount"] == 0, f"{label}: unavailable battery tile stays honestly unavailable")
                     check(battery["readingText"] == "—" or "—" in battery["readingText"], f"{label}: unavailable battery shows a dash, not a fabricated percentage")
                     check(abs(battery["topGap"] - battery["bottomGap"]) <= 0.5, f"{label}: unavailable value remains centred")
-                    check(all(item["name"] == "none" and item["filter"] == "none" for item in battery["wave"]), f"{label}: unavailable squares stay static")
+                    check(all(item["name"] == "none" and item["filter"] == "none" and item["transform"] == "none" for item in battery["wave"]), f"{label}: unavailable squares stay static without transform or animation")
+                    runtime = result["runtime"]
+                    check(runtime["clockVisible"] is False and runtime["emptyMargin"] == "0px" and runtime["mainDisplay"] == "flex" and not runtime["overflow"], f"{label}: unavailable runtime keeps the padded wrapper and zero auto margins")
                     check(not result["layout"]["cardOverflow"] and not result["layout"]["rootOverflow"] and not result["layout"]["topRowOverflow"], f"{label}: unavailable layout does not overflow")
 
             empty = measure("Halcyon Modern", states={}, width=390)
@@ -645,6 +809,20 @@ def main() -> int:
             }''')
             check(bool(info) and info.get("entityId") == "sensor.powerwalker_ups_battery_test_result", "battery health pill opens more-info for the existing test result entity")
 
+            # Load extremes: 0% and 100% readings must not collide with the enlarged gauge.
+            for theme in THEMES:
+                for width in WIDTHS:
+                    for load_value in (0, 100):
+                        label = f"{theme} / {width}px / load {load_value}%"
+                        states = {**base_states, "sensor.powerwalker_ups_output_load_r": {"state": str(load_value), "attributes": {"unit_of_measurement": "%"}}}
+                        result = measure(theme, states=states, width=width, wait_ms=80)
+                        load = result["load"]
+                        check(not load["headGaugeOverlap"] and not load["readingGaugeOverlap"] and not load["readingTextOverflow"], f"{label}: reading and label do not collide with the gauge")
+                        check(abs(load["gaugeCenterOffsetY"]) <= 0.5 and load["gaugeTopMargin"] >= 16 and load["gaugeBottomMargin"] >= 16 and abs(load["gaugeRightGap"]) <= 0.5, f"{label}: gauge stays centred, right-aligned and away from edges")
+                        check(load["gaugeInsideContent"] and not load["overflow"], f"{label}: gauge and reading fit inside the tile")
+                        check(load["readingGaugeGap"] >= load["columnGap"] - 0.1 and load["activeTicks"] == str(round(load_value / 100 * 24)), f"{label}: gauge column gap and tick state stay correct ({load['readingGaugeGap']}px, {load['activeTicks']} ticks)")
+                        check(load["readingText"].replace(" ", "") == f"{load_value}%", f"{label}: load value remains honest")
+
             # SOC variations: different fill levels, same all-100 wave and centring.
             for theme in THEMES:
                 for soc in (0, 50, 100):
@@ -666,6 +844,8 @@ def main() -> int:
                         check(sample["variationMin"] >= 0.12 and sample["beforeCount"] == sample["afterCount"] == 50 and sample["mutations"] == 0, f"{label}: wave remains active-only, DOM-stable and covers every square")
                         check([item["peakIndex"] for item in sample["direction"]] == [0, 10, 19], f"{label}: wave still travels left → right at 50%")
                         check(all(abs(sample["rowMatrix"][row][row] - 1.08) <= 0.002 for row in range(5)), f"{label}: all five rows participate at 50%")
+                        check(sample["rectLiftMin"] >= 1.4 and all(value >= 1.4 for value in sample["rectRowLifts"]), f"{label}: all rows physically lift at 50% SOC")
+                        check([item["peakIndices"] for item in sample["rectDirection"]] == [[0], [10], [19]], f"{label}: vertical peak still travels left → right at 50%")
 
             # English label and custom configuration compatibility.
             english = measure("Halcyon Modern", width=390, language="en")
@@ -688,12 +868,16 @@ def main() -> int:
                 label = f"{theme} / 390px / prefers-reduced-motion"
                 result = measure(theme, width=390, wait_ms=60)
                 battery = result["battery"]
-                check(all(item["name"] == "none" and item["filter"] == "none" for item in battery["wave"]), f"{label}: wave animation and brightness filter are disabled")
+                check(all(item["name"] == "none" and item["filter"] == "none" and item["transform"] == "none" for item in battery["wave"]), f"{label}: wave animation, brightness filter and vertical transform are disabled")
                 check(battery["filledCount"] == 87 and battery["meterFillCount"] == "87", f"{label}: static SOC remains readable")
                 first_filled = battery["wave"][0]["backgroundColor"]
                 first_off = battery["wave"][87]["backgroundColor"]
                 check(first_filled == battery["expectedTint"] and first_off == battery["expectedOff"], f"{label}: static base colours are preserved")
                 check(result["pill"]["text"] == "Bateria OK", f"{label}: statuses remain visible without motion")
+                tops_before = page.evaluate("() => [...document.getElementById('card').shadowRoot.querySelectorAll('.pw-battery-segment')].map((el) => el.getBoundingClientRect().top)")
+                page.wait_for_timeout(180)
+                tops_after = page.evaluate("() => [...document.getElementById('card').shadowRoot.querySelectorAll('.pw-battery-segment')].map((el) => el.getBoundingClientRect().top)")
+                check(len(tops_before) == 100 and tops_before == tops_after and all(abs(a - b) <= 0.001 for a, b in zip(tops_before, tops_after)), f"{label}: all 100 squares stay at identical Y positions over time")
             page.emulate_media(reduced_motion="no-preference")
 
             check(not page_errors, f"page errors: {page_errors}")

@@ -7,7 +7,7 @@
 "use strict";
 
 const CARD_TYPE = "powerwalker-ups-card";
-const CARD_VERSION = "3.3.3";
+const CARD_VERSION = "3.3.4";
 const UNKNOWN_VALUE = "—";
 const OFFICIAL_MODEL = "PowerWalker VFI 1500 ICT IoT";
 const COMMERCIAL_MODEL_NAMES = Object.freeze({ "RT 1.5K": OFFICIAL_MODEL });
@@ -2695,7 +2695,7 @@ class PowerWalkerUpsCard extends HTMLElement {
     const visualGrid = createElement("div", "pw-tile-grid pw-visual-grid");
     visualGrid.setAttribute("data-layout-group", "main");
 
-    /* Load tile: WANAS Adaptive efficiency pattern, 24-tick segment gauge unchanged */
+    /* Load tile: WANAS Adaptive efficiency pattern with the 24-tick segment gauge */
     const loadTile = createElement("button", "pw-load-tile");
     loadTile.setAttribute("type", "button");
     loadTile.setAttribute("data-role", "output_load_r");
@@ -2787,10 +2787,13 @@ class PowerWalkerUpsCard extends HTMLElement {
     );
     const runtimeEmpty = createElement("span", "pw-runtime-empty", UNKNOWN_VALUE);
     runtimeEmpty.setAttribute("hidden", "");
-    append(runtimeTile, runtimeHead, runtimeClock, runtimeEmpty);
+    const runtimeMain = createElement("span", "pw-runtime-main");
+    append(runtimeMain, runtimeClock, runtimeEmpty);
+    append(runtimeTile, runtimeHead, runtimeMain);
     runtimeTile.addEventListener("click", this._onRoleClick);
     this._registerRoleNode("battery_runtime", runtimeTile, this._refs.text.runtimeHours, true, null);
     this._refs.node.runtimeTile = runtimeTile;
+    this._refs.node.runtimeMain = runtimeMain;
     this._refs.node.runtimeClock = runtimeClock;
     this._refs.node.runtimeEmpty = runtimeEmpty;
 
