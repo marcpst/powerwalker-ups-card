@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.3.3 — 2027-01-01
+
+### Runtime highlight, battery health pill and meter wave
+
+- The **Czas podtrzymania** runtime tile now uses the ordinary tile surface and ink during line operation and receives the existing active Halcyon gradient/ink/shadow only when the existing operating-mode state reports battery operation. Unknown, unavailable and non-battery modes stay neutral; layout, dimensions and padding are unchanged.
+- The full battery-test result tile is replaced by a compact **Bateria OK** / **Battery OK** header pill styled like the **Połączono** pill, with a green dot only for confirmed passing results, an error-coloured dot and readable failure label for failed tests, and neutral no-data status for unknown/unavailable/missing results. The existing test-result tone interpretation and `tile_display_modes`/section/legacy visibility settings are preserved. When the test tile was previously visible in the battery-details grid, its vacated slot stays as an empty spacer so the remaining voltage tiles keep their previous track widths and metric font scaling.
+- The duplicated battery status description inside the battery tile is removed. The percentage is centred vertically between the tile title and the 100-square meter by a flexible middle row without width-dependent margins, preserving percentage typography, left alignment, square size, tile padding and minimum height.
+- The 100 squares now run a subtle CSS-only left-to-right brightness wave (20 columns, 5 staggered rows, 3.2 s linear loop) using the existing square colours as the base; active count, order and SOC are untouched. `prefers-reduced-motion` disables the wave and filter while preserving static colours; unavailable data stays static. No JavaScript timer, DOM mutation or extra read was added.
+- Extended the Node functional suite to 108 assertions and added an optional Chromium/Playwright visual regression (`tests/card-visual-browser.py`) covering four themes, four widths, line/battery/error/unavailable/missing states, SOC 0/50/100 %, configuration compatibility, animation direction/row synchronisation/smoothness and reduced motion. Card version: `3.3.3`. Configuration format, entity mapping, Modbus/read-only behaviour, SOC/runtime calculations and publication metadata structure remain unchanged.
+
 ## 3.3.2 — 2027-01-01
 
 ### One external 12 px gap token

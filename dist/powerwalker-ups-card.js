@@ -7,7 +7,7 @@
 "use strict";
 
 const CARD_TYPE = "powerwalker-ups-card";
-const CARD_VERSION = "3.3.2";
+const CARD_VERSION = "3.3.3";
 const UNKNOWN_VALUE = "—";
 const OFFICIAL_MODEL = "PowerWalker VFI 1500 ICT IoT";
 const COMMERCIAL_MODEL_NAMES = Object.freeze({ "RT 1.5K": OFFICIAL_MODEL });
@@ -644,6 +644,10 @@ const STRINGS = {
   "battery_test_result.failure_or_warning": { pl: "Błąd lub ostrzeżenie", en: "Failure or warning" },
   "battery_test_result.reserve": { pl: "Rezerwa", en: "Reserve" },
   "battery_test_result.test_cancel": { pl: "Test anulowany", en: "Test cancelled" },
+  "battery_health.ok": { pl: "Bateria OK", en: "Battery OK" },
+  "battery_health.danger": { pl: "Bateria: błąd", en: "Battery fault" },
+  "battery_health.unavailable": { pl: "Bateria: brak danych", en: "Battery: no data" },
+  "battery_health.status": { pl: "Bateria: {status}", en: "Battery: {status}" },
   "abm_status.charge": { pl: "Ładowanie", en: "Charge" },
   "abm_status.float": { pl: "Podtrzymanie", en: "Float" },
   "abm_status.rest": { pl: "Spoczynek", en: "Rest" },
@@ -1756,6 +1760,16 @@ function computeViewModel(hass, config, lang) {
     text: batteryTestInfo.text,
     dateText: batteryTestDateText(batteryTestInfo.stateObj),
   };
+  let batteryHealth = { tone: "neutral", label: t(lang, "battery_health.unavailable") };
+  if (batteryTestInfo.available) {
+    if (batteryTestTone === "ok") batteryHealth = { tone: "ok", label: t(lang, "battery_health.ok") };
+    else if (batteryTestTone === "danger") batteryHealth = { tone: "danger", label: t(lang, "battery_health.danger") };
+    else if (hasString(lang, `battery_test_result.${batteryTestRaw}`)) {
+      batteryHealth = { tone: "neutral", label: t(lang, "battery_health.status", { status: t(lang, `battery_test_result.${batteryTestRaw}`) }) };
+    } else if (batteryTestInfo.text && batteryTestInfo.text !== UNKNOWN_VALUE) {
+      batteryHealth = { tone: "neutral", label: t(lang, "battery_health.status", { status: batteryTestInfo.text }) };
+    }
+  }
 
   const runtimeSecs = runtimeSeconds(roleData.battery_runtime.stateObj);
   const runtimeParts = formatDurationParts(runtimeSecs, lang);
@@ -1961,6 +1975,7 @@ function computeViewModel(hass, config, lang) {
     workMode,
     battery,
     batteryTest,
+    batteryHealth,
     runtime,
     load,
     voltage,
@@ -2035,8 +2050,10 @@ const STYLES = `/* PowerWalker UPS Card — semantic visual layer.
   --pw-accent: var(--halcyon-accent, var(--primary-color, var(--accent-color, var(--pw-ink))));
   --pw-accent-text: var(--halcyon-accent-text, var(--halcyon-accent, var(--primary-color, var(--pw-ink))));
   --pw-focus: var(--pw-accent-text);
-  /* Deliberate green exception: only verified connection and confirmed line mode use this dot. */
+  /* Deliberate green exception: verified connection, confirmed line mode and a confirmed passing battery test use this dot. */
   --pw-live-dot: var(--success-color, #2e7d32);
+  /* Deliberate error exception: only a failed battery test uses this red dot. */
+  --pw-error-dot: var(--error-color, var(--halcyon-red, #c62828));
 
   /* Active role shared by selected-looking, pressed and highlighted tiles. */
   --pw-active-bg: var(--halcyon-on, var(--state-active-color, var(--primary-color, var(--pw-accent))));
@@ -2210,13 +2227,20 @@ ha-card.pw-card {
   background: var(--pw-ink-muted);
 }
 .pw-connection[data-tone="ok"] .pw-pill-dot,
-.pw-work-status[data-tone="ok"] .pw-pill-dot { background: var(--pw-live-dot); }
+.pw-work-status[data-tone="ok"] .pw-pill-dot,
+.pw-battery-health[data-tone="ok"] .pw-pill-dot { background: var(--pw-live-dot); }
 .pw-connection[data-tone="danger"] .pw-pill-dot,
 .pw-work-status[data-tone="danger"] .pw-pill-dot { background: var(--pw-accent-text); }
+.pw-battery-health[data-tone="danger"] .pw-pill-dot { background: var(--pw-error-dot); }
 .pw-connection[data-tone="danger"] { color: var(--pw-ink-strong); }
 .pw-connection[data-tone="danger"] .pw-conn-text { font-weight: var(--pw-fw-semibold-role); }
+.pw-battery-health { appearance: none; cursor: pointer; }
+.pw-battery-health:disabled { cursor: default; }
+.pw-battery-health[data-tone="danger"] { color: var(--pw-ink-strong); }
+.pw-battery-health[data-tone="danger"] .pw-battery-health-text { font-weight: var(--pw-fw-semibold-role); }
 .pw-conn-text,
-.pw-work-text { min-width: 0; color: inherit; overflow-wrap: normal; }
+.pw-work-text,
+.pw-battery-health-text { min-width: 0; color: inherit; overflow-wrap: normal; }
 
 .pw-content {
   display: flex;
@@ -2338,6 +2362,9 @@ ha-card.pw-card {
 .pw-tile-grid.pw-visual-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+/* When the visible battery-test tile moves to the header pill, keep its vacated
+   grid slot so the remaining voltage tiles retain their track widths and metric scaling. */
+.pw-battery-details-grid[data-reserve-test-slot="true"]::after { content: ""; min-width: 0; }
 
 /* Load tile — WANAS Adaptive "Sprawność odzysku" pattern: label top-left, large value bottom-left, 24-tick gauge right */
 .pw-load-tile {
@@ -2462,22 +2489,55 @@ ha-card.pw-card {
   aspect-ratio: 1 / 1;
   border-radius: calc(clamp(1px, 0.35cqw, 2.5px) * var(--halcyon-round, 1));
   background-color: var(--pw-segment-off);
+  filter: brightness(0.9);
   transition: background-color 0.25s ease;
+  animation: pw-battery-wave 3.2s linear infinite;
+  animation-delay: calc((var(--pw-wave-col, 0) * 0.045s) + (var(--pw-wave-row, 0) * 0.16s) - 3.2s);
 }
 .pw-battery-segment.is-filled { background-color: var(--pw-battery-tint); }
+/* 20 columns × 5 rows: phase advances left → right, with a small stagger per row. */
+.pw-battery-segment:nth-child(20n+1) { --pw-wave-col: 0; }
+.pw-battery-segment:nth-child(20n+2) { --pw-wave-col: 1; }
+.pw-battery-segment:nth-child(20n+3) { --pw-wave-col: 2; }
+.pw-battery-segment:nth-child(20n+4) { --pw-wave-col: 3; }
+.pw-battery-segment:nth-child(20n+5) { --pw-wave-col: 4; }
+.pw-battery-segment:nth-child(20n+6) { --pw-wave-col: 5; }
+.pw-battery-segment:nth-child(20n+7) { --pw-wave-col: 6; }
+.pw-battery-segment:nth-child(20n+8) { --pw-wave-col: 7; }
+.pw-battery-segment:nth-child(20n+9) { --pw-wave-col: 8; }
+.pw-battery-segment:nth-child(20n+10) { --pw-wave-col: 9; }
+.pw-battery-segment:nth-child(20n+11) { --pw-wave-col: 10; }
+.pw-battery-segment:nth-child(20n+12) { --pw-wave-col: 11; }
+.pw-battery-segment:nth-child(20n+13) { --pw-wave-col: 12; }
+.pw-battery-segment:nth-child(20n+14) { --pw-wave-col: 13; }
+.pw-battery-segment:nth-child(20n+15) { --pw-wave-col: 14; }
+.pw-battery-segment:nth-child(20n+16) { --pw-wave-col: 15; }
+.pw-battery-segment:nth-child(20n+17) { --pw-wave-col: 16; }
+.pw-battery-segment:nth-child(20n+18) { --pw-wave-col: 17; }
+.pw-battery-segment:nth-child(20n+19) { --pw-wave-col: 18; }
+.pw-battery-segment:nth-child(20n+20) { --pw-wave-col: 19; }
+.pw-battery-segment:nth-child(n+21):nth-child(-n+40) { --pw-wave-row: 1; }
+.pw-battery-segment:nth-child(n+41):nth-child(-n+60) { --pw-wave-row: 2; }
+.pw-battery-segment:nth-child(n+61):nth-child(-n+80) { --pw-wave-row: 3; }
+.pw-battery-segment:nth-child(n+81):nth-child(-n+100) { --pw-wave-row: 4; }
+@keyframes pw-battery-wave {
+  0%, 38%, 62%, 100% { filter: brightness(0.9); }
+  50% { filter: brightness(1.08); }
+}
 .pw-battery-tile[data-state="unavailable"] .pw-battery-segments { opacity: 0.48; }
+.pw-battery-tile[data-state="unavailable"] .pw-battery-segment { filter: none; animation: none; }
 .pw-battery-tile > .pw-tile-head,
 .pw-battery-main { position: relative; z-index: 1; }
 .pw-battery-tile .pw-tile-head { color: var(--pw-ink); font-family: var(--pw-font-label-role); letter-spacing: var(--pw-letter-label); text-transform: var(--pw-label-case); }
 .pw-battery-tile .pw-tile-head .pw-icon { color: var(--pw-battery-tint); }
 .pw-battery-main {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
+  align-items: center;
+  justify-content: flex-start;
+  flex: 1 1 auto;
   width: 100%;
   min-width: 0;
-  margin-top: auto;
+  margin-top: 4px;
 }
 .pw-battery-reading {
   display: inline-flex;
@@ -2506,30 +2566,11 @@ ha-card.pw-card {
   letter-spacing: var(--pw-letter-number);
 }
 .pw-battery-tile[data-state="unavailable"] .pw-battery-value { color: var(--pw-ink); font-weight: var(--pw-fw-body-role); }
-.pw-battery-status {
-  display: flex;
-  align-items: flex-start;
-  gap: calc(6px * var(--halcyon-gap, 1));
-  min-width: 0;
-  max-width: 100%;
-  color: var(--pw-ink);
-  font-size: var(--pw-fs-s);
-  font-weight: var(--pw-fw-medium-role);
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-.pw-status-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  margin-top: 0.36em;
-  border-radius: var(--pw-radius-circle);
-  background: var(--pw-battery-tint);
-}
 
-/* Runtime: native active role (solid Halcyon surface, gradient when on, active ink and shadow), only while available. */
+/* Runtime: ordinary tile surface unless the UPS is confirmed to be running on battery;
+   the active Halcyon role (gradient, active ink and shadow) is scoped to real battery mode. */
 .pw-runtime-tile {
-  --pw-runtime-ink: var(--pw-active-ink);
+  --pw-runtime-ink: var(--pw-ink);
   grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
@@ -2538,33 +2579,40 @@ ha-card.pw-card {
   width: 100%;
   min-height: 96px;
   padding: calc(clamp(8px, 8cqw, 11px) * var(--halcyon-pad, 1)) calc(clamp(8px, 9cqw, 13px) * var(--halcyon-pad, 1));
+  background-color: var(--pw-surface-tile);
+  background-image: none;
+  box-shadow: var(--pw-tile-shadow);
+  color: var(--pw-runtime-ink);
+}
+.pw-runtime-tile[data-on-battery="true"] {
+  --pw-runtime-ink: var(--pw-active-ink);
   background-color: var(--pw-active-bg);
   background-image: var(--pw-active-gradient);
   box-shadow: var(--pw-active-shadow);
   color: var(--pw-runtime-ink);
 }
-.pw-runtime-tile[data-state="unavailable"] {
+.pw-runtime-tile[data-state="unavailable"]:not([data-on-battery="true"]) {
   --pw-runtime-ink: var(--pw-ink);
   background-color: var(--pw-surface-tile);
   background-image: none;
   box-shadow: var(--pw-tile-shadow);
   color: var(--pw-ink);
 }
-.pw-runtime-tile:hover:not(:disabled) {
+.pw-runtime-tile[data-on-battery="true"]:hover:not(:disabled) {
   background-color: var(--pw-active-hover-bg);
   background-image: var(--pw-active-gradient);
 }
-.pw-runtime-tile[data-state="unavailable"]:hover:not(:disabled) {
+.pw-runtime-tile[data-state="unavailable"]:not([data-on-battery="true"]):hover:not(:disabled) {
   background-color: var(--pw-surface-raised);
   background-image: none;
   box-shadow: var(--pw-tile-shadow);
 }
-.pw-runtime-tile:active:not(:disabled) {
+.pw-runtime-tile[data-on-battery="true"]:active:not(:disabled) {
   background-color: var(--pw-active-pressed-bg);
   background-image: var(--pw-active-gradient);
   box-shadow: var(--pw-well-shadow);
 }
-.pw-runtime-tile[data-state="unavailable"]:active:not(:disabled) {
+.pw-runtime-tile[data-state="unavailable"]:not([data-on-battery="true"]):active:not(:disabled) {
   background-color: var(--pw-surface-pressed);
   background-image: none;
   box-shadow: var(--pw-well-shadow);
@@ -2700,67 +2748,11 @@ ha-card.pw-card {
 .pw-metric-tile[data-state="unknown"] .pw-metric-value,
 .pw-metric-tile[data-state="missing"] .pw-metric-value,
 .pw-metric-tile[data-state="invalid"] .pw-metric-value { color: var(--pw-ink-muted); font-weight: var(--pw-fw-body-role); }
-.pw-test-result-tile { gap: 5px; min-height: 84px; }
-.pw-test-result-tile .pw-metric-reading { margin-top: auto; }
-.pw-test-result-tile .pw-metric-value {
-  font-size: clamp(var(--pw-fs-l), 9.5cqw, calc(var(--pw-fs-xl) * 1.1));
-}
-.pw-test-date {
-  color: var(--pw-ink-muted);
-  font-family: var(--pw-font-label-role);
-  font-size: var(--pw-fs-xs);
-  font-weight: var(--pw-fw-body-role);
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-/* Positive and negative test results share the native active role. Text, value
-   and icon retain the outcome semantics without a card-owned status palette. */
-.pw-test-result-tile[data-test-tone="ok"],
-.pw-test-result-tile[data-test-tone="danger"] {
-  --pw-test-ink: var(--pw-active-ink);
-  background-color: var(--pw-active-bg);
-  background-image: var(--pw-active-gradient);
-  box-shadow: var(--pw-active-shadow);
-  color: var(--pw-test-ink);
-}
-.pw-test-result-tile[data-test-tone="neutral"] {
-  background-color: var(--pw-surface-tile);
-  background-image: none;
-}
-.pw-test-result-tile[data-test-tone="ok"]:hover:not(:disabled),
-.pw-test-result-tile[data-test-tone="danger"]:hover:not(:disabled) {
-  background-color: var(--pw-active-hover-bg);
-  background-image: var(--pw-active-gradient);
-}
-.pw-test-result-tile[data-test-tone="ok"]:active:not(:disabled),
-.pw-test-result-tile[data-test-tone="danger"]:active:not(:disabled) {
-  background-color: var(--pw-active-pressed-bg);
-  background-image: var(--pw-active-gradient);
-  box-shadow: var(--pw-well-shadow);
-}
-.pw-test-result-tile[data-test-tone="ok"] .pw-tile-head,
-.pw-test-result-tile[data-test-tone="ok"] .pw-test-date,
-.pw-test-result-tile[data-test-tone="ok"] .pw-metric-reading,
-.pw-test-result-tile[data-test-tone="ok"] .pw-metric-unit,
-.pw-test-result-tile[data-test-tone="danger"] .pw-tile-head,
-.pw-test-result-tile[data-test-tone="danger"] .pw-test-date,
-.pw-test-result-tile[data-test-tone="danger"] .pw-metric-reading,
-.pw-test-result-tile[data-test-tone="danger"] .pw-metric-unit { color: var(--pw-test-ink); }
-.pw-test-result-tile[data-test-tone="ok"] .pw-icon-well,
-.pw-test-result-tile[data-test-tone="danger"] .pw-icon-well {
-  background: color-mix(in srgb, var(--pw-test-ink) 14%, transparent);
-  color: var(--pw-test-ink);
-  box-shadow: var(--pw-well-shadow);
-}
-
 /* Decorative sheen is removed when the user requests more contrast or less transparency. */
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   .pw-card { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-  .pw-runtime-tile,
-  .pw-test-result-tile[data-test-tone="ok"],
-  .pw-test-result-tile[data-test-tone="danger"] {
+  .pw-runtime-tile {
     --pw-runtime-ink: var(--pw-ink);
-    --pw-test-ink: var(--pw-ink);
     background-color: var(--pw-surface-tile) !important;
     background-image: none !important;
     box-shadow: var(--pw-tile-shadow) !important;
@@ -2770,11 +2762,8 @@ ha-card.pw-card {
 @media (forced-colors: active) {
   .pw-card { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important; }
   .pw-runtime-tile,
-  .pw-test-result-tile[data-test-tone="ok"],
-  .pw-test-result-tile[data-test-tone="danger"],
   .pw-runtime-tile[data-state="unavailable"] {
     --pw-runtime-ink: CanvasText !important;
-    --pw-test-ink: CanvasText !important;
     background-color: Canvas !important;
     background-image: none !important;
     box-shadow: none !important;
@@ -2782,10 +2771,11 @@ ha-card.pw-card {
   }
   .pw-gauge-tick { stroke: CanvasText !important; }
   .pw-gauge-tick.is-on { stroke: Highlight !important; }
-  .pw-test-result-tile .pw-icon-well { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
   .pw-connection[data-tone="ok"] .pw-pill-dot,
-  .pw-work-status[data-tone="ok"] .pw-pill-dot { background: Highlight; }
-  .pw-battery-segment { border: 1px solid CanvasText; background-color: Canvas !important; }
+  .pw-work-status[data-tone="ok"] .pw-pill-dot,
+  .pw-battery-health[data-tone="ok"] .pw-pill-dot { background: Highlight; }
+  .pw-battery-health[data-tone="danger"] .pw-pill-dot { background: CanvasText; }
+  .pw-battery-segment { border: 1px solid CanvasText; background-color: Canvas !important; filter: none !important; animation: none !important; }
   .pw-battery-segment.is-filled { background-color: CanvasText !important; }
   .pw-battery-tile[data-state="unavailable"] .pw-battery-segments { opacity: 1; }
   .pw-temp-area { fill: Canvas !important; }
@@ -3136,9 +3126,7 @@ summary:focus-visible {
   outline: 2px solid var(--pw-focus);
   outline-offset: 2px;
 }
-.pw-runtime-tile:focus-visible,
-.pw-test-result-tile[data-test-tone="ok"]:focus-visible,
-.pw-test-result-tile[data-test-tone="danger"]:focus-visible { outline-color: var(--pw-active-ink); }
+.pw-runtime-tile[data-on-battery="true"]:focus-visible { outline-color: var(--pw-active-ink); }
 
 /* The card itself is the query container: no viewport breakpoints or JavaScript resize handlers.
    The main pair stays side by side at 280 px and reflows to one column below that width. */
@@ -3183,6 +3171,7 @@ summary:focus-visible {
   .pw-battery-tile:active:not(:disabled),
   .pw-runtime-tile:active:not(:disabled),
   .pw-metric-tile:active:not(:disabled) { transform: none; }
+  .pw-battery-segment { filter: none !important; animation: none !important; }
 }
 
 /* Editor styles. Home Assistant owns the only card preview outside this shadow root. */
@@ -3563,15 +3552,12 @@ class PowerWalkerUpsCard extends HTMLElement {
 
   _makeRoleTile(role, icon, opts = {}) {
     const wide = Boolean(opts.wide);
-    const testResult = Boolean(opts.testResult);
-    const className = `pw-tile pw-metric-tile${wide ? " pw-tile-wide" : ""}${testResult ? " pw-test-result-tile" : ""}`;
+    const className = `pw-tile pw-metric-tile${wide ? " pw-tile-wide" : ""}`;
     const button = createElement("button", className);
     button.setAttribute("type", "button");
     button.setAttribute("data-role", role);
     const head = createElement("span", "pw-tile-head");
-    const nameEl = createElement("span", "pw-tile-name", testResult
-      ? t(this._language || "en", "label.battery_test_result_tile")
-      : displayRoleLabel(this._language || "en", role, 1));
+    const nameEl = createElement("span", "pw-tile-name", displayRoleLabel(this._language || "en", role, 1));
     const iconEl = createIcon(icon, "pw-tile-icon");
     const iconWell = createElement("span", "pw-icon-well");
     append(iconWell, iconEl);
@@ -3582,14 +3568,6 @@ class PowerWalkerUpsCard extends HTMLElement {
     unitEl.setAttribute("hidden", "");
     append(reading, valueEl, unitEl);
     append(button, head, reading);
-    if (testResult) {
-      button.setAttribute("data-test-tone", "neutral");
-      const dateEl = createElement("span", "pw-test-date", "");
-      dateEl.setAttribute("hidden", "");
-      append(button, dateEl);
-      this._refs.node.batteryTestDate = dateEl;
-      this._refs.text.batteryTestDate = dateEl;
-    }
     button.addEventListener("click", this._onRoleClick);
     this._registerRoleNode(role, button, valueEl, true, unitEl);
     this._refs.tileLabels[role] = nameEl;
@@ -3914,15 +3892,30 @@ class PowerWalkerUpsCard extends HTMLElement {
     workDot.setAttribute("aria-hidden", "true");
     const workText = createElement("span", "pw-work-text", t(lang, "status.unknown"));
     append(workStatus, workDot, workText);
-    append(topRow, connection, workStatus);
+    const batteryHealth = createElement("button", "pw-pill pw-battery-health");
+    batteryHealth.setAttribute("type", "button");
+    batteryHealth.setAttribute("data-role", "battery_test_result");
+    batteryHealth.setAttribute("data-tone", "neutral");
+    batteryHealth.setAttribute("aria-live", "polite");
+    batteryHealth.disabled = true;
+    const batteryHealthDot = createElement("span", "pw-pill-dot pw-battery-health-dot");
+    batteryHealthDot.setAttribute("aria-hidden", "true");
+    const batteryHealthText = createElement("span", "pw-battery-health-text", t(lang, "battery_health.unavailable"));
+    append(batteryHealth, batteryHealthDot, batteryHealthText);
+    batteryHealth.addEventListener("click", this._onRoleClick);
+    this._registerRoleNode("battery_test_result", batteryHealth, batteryHealthText, true, null);
+    append(topRow, connection, workStatus, batteryHealth);
     append(root, topRow);
     this._refs.node.topRow = topRow;
     this._refs.node.connection = connection;
     this._refs.node.connDot = connDot;
     this._refs.node.workStatus = workStatus;
     this._refs.node.workDot = workDot;
+    this._refs.node.batteryHealth = batteryHealth;
+    this._refs.node.batteryHealthDot = batteryHealthDot;
     this._refs.text.connection = connText;
     this._refs.text.workStatus = workText;
+    this._refs.text.batteryHealth = batteryHealthText;
 
     /* Readable empty state when no own entities are configured */
     const setup = createElement("div", "pw-state pw-setup");
@@ -4025,25 +4018,21 @@ class PowerWalkerUpsCard extends HTMLElement {
     const batteryValue = createElement("span", "pw-battery-value", UNKNOWN_VALUE);
     const batteryUnit = createElement("span", "pw-battery-unit", "%");
     append(batteryReading, batteryValue, batteryUnit);
-    const batteryStatusBox = createElement("span", "pw-battery-status");
-    const batteryStatusText = createElement("span", "pw-battery-status-text", UNKNOWN_VALUE);
-    append(batteryStatusBox, createElement("span", "pw-status-dot"), batteryStatusText);
-    append(batteryMain, batteryReading, batteryStatusBox);
+    append(batteryMain, batteryReading);
     append(batteryTile, batteryHead, batteryMain, batteryMeter);
     batteryTile.addEventListener("click", this._onRoleClick);
     this._registerRoleNode("battery_level", batteryTile, batteryValue, true, batteryUnit);
     this._refs.node.batteryTile = batteryTile;
     this._refs.node.batteryMeter = batteryMeter;
     this._refs.node.batterySegments = batterySegments;
-    this._refs.node.batteryStatusBox = batteryStatusBox;
     this._refs.text.batteryValue = batteryValue;
     this._refs.text.batteryUnit = batteryUnit;
-    this._refs.text.batteryStatus = batteryStatusText;
 
     /* Runtime tile: digital HH:MM:SS with h / min / s centered under their digits */
     const runtimeTile = createElement("button", "pw-runtime-tile");
     runtimeTile.setAttribute("type", "button");
     runtimeTile.setAttribute("data-role", "battery_runtime");
+    runtimeTile.setAttribute("data-on-battery", "false");
     const runtimeHead = createElement("span", "pw-tile-head");
     append(runtimeHead, createIcon("mdi:timer-outline", "pw-tile-icon"), createElement("span", "pw-tile-name", t(lang, "label.battery_runtime")));
     const runtimeClock = createElement("span", "pw-runtime-clock");
@@ -4144,7 +4133,6 @@ class PowerWalkerUpsCard extends HTMLElement {
     batteryDetailsGrid.setAttribute("data-layout-group", "battery");
     append(
       batteryDetailsGrid,
-      this._makeRoleTile("battery_test_result", "mdi:battery-check", { testResult: true }),
       this._makeRoleTile("battery_voltage_positive", "mdi:battery-plus"),
       this._makeRoleTile("battery_voltage_negative", "mdi:battery-minus")
     );
@@ -4282,18 +4270,22 @@ class PowerWalkerUpsCard extends HTMLElement {
     setAttr(refs.node.workStatus, "data-tone", view.workMode.tone);
     this._updateText("workStatus", view.workMode.label);
     setAttr(refs.node.workStatus, "aria-label", t(lang, "hero.mode", { value: view.workMode.label }));
+    setAttr(refs.node.batteryHealth, "data-tone", view.batteryHealth.tone);
+    this._updateText("batteryHealth", view.batteryHealth.label);
 
     this._applyTileLayout();
     toggleHidden(refs.node.setup, !view.noEntities);
     toggleHidden(refs.node.content, view.noEntities);
     if (view.noEntities) {
       toggleHidden(refs.node.alerts, true);
+      setButtonEnabled(refs.node.batteryHealth, false);
       return;
     }
 
     const layout = this._config.tile_layout;
     for (const tile of TILE_DEFINITIONS) {
       const tileNode = refs.node[tile.ref || `${tile.id}Tile`];
+      if (!tileNode) continue;
       const assigned = layout.find((record) => record.id === tile.id);
       const section = assigned ? assigned.section : tile.section;
       const display = view.tileDisplay[tile.id] || { mode: "auto", support: "unknown", evidence: "", effectiveVisible: true, forcedUnavailable: false };
@@ -4312,6 +4304,19 @@ class PowerWalkerUpsCard extends HTMLElement {
       );
       toggleHidden(refs.sections[section], explicitlyHidden || !hasVisibleTiles);
     }
+    const batteryHealthRecord = tileLayoutMap(layout).battery_test_result;
+    const batteryHealthSection = batteryHealthRecord ? batteryHealthRecord.section : TILE_BY_ID.battery_test_result.section;
+    const batteryHealthDisplay = view.tileDisplay.battery_test_result;
+    const batteryHealthHidden = Boolean(
+      (batteryHealthDisplay && !batteryHealthDisplay.effectiveVisible) ||
+      (this._config.sections && this._config.sections[batteryHealthSection] === false)
+    );
+    toggleHidden(refs.node.batteryHealth, batteryHealthHidden);
+    setAttr(
+      refs.grids.battery,
+      "data-reserve-test-slot",
+      !batteryHealthHidden && batteryHealthSection === "battery" ? "true" : "false"
+    );
 
     /* Alerts: shown only for real active warnings/errors; no success component */
     const activeSet = new Set(view.activeWarnings);
@@ -4360,14 +4365,6 @@ class PowerWalkerUpsCard extends HTMLElement {
       setAttr(entry.button, "aria-label", action);
     }
 
-    const batteryTestTile = refs.node.battery_test_resultTile;
-    if (batteryTestTile) {
-      setAttr(batteryTestTile, "data-test-tone", view.batteryTest.tone);
-      const dateText = view.batteryTest.dateText ? t(lang, "test.last_date", { date: view.batteryTest.dateText }) : "";
-      this._updateText("batteryTestDate", dateText);
-      toggleHidden(refs.node.batteryTestDate, !dateText);
-    }
-
     /* Load tile: 24-tick gauge and overload warning from real warning bits only */
     setAttr(refs.node.loadTile, "data-tone", view.load.tone);
     setAttr(refs.node.loadTile, "data-state", view.load.available ? "ok" : "unavailable");
@@ -4398,13 +4395,12 @@ class PowerWalkerUpsCard extends HTMLElement {
     this._updateText("batteryValue", batteryForcedUnavailable ? t(lang, "display.unavailable_label") : view.battery.valueText);
     this._updateText("batteryUnit", batteryForcedUnavailable ? "" : view.battery.unitText);
     toggleHidden(refs.text.batteryUnit, batteryForcedUnavailable || !view.battery.unitText);
-    this._updateText("batteryStatus", view.battery.statusDescription);
-    setAttr(refs.node.batteryStatusBox, "data-tone", view.battery.statusTone);
     setAttr(refs.node.batteryTile, "aria-label", t(lang, "aria.battery", { value: view.battery.available ? view.battery.text : readingReason(lang, view.roleData.battery_level.readingStatus) }));
 
     /* Runtime: HH:MM:SS or a dash, never a fabricated 00:00:00 */
     const runtimeClockOk = Boolean(view.runtime.clock && view.runtime.clock.available);
     setAttr(refs.node.runtimeTile, "data-state", runtimeClockOk ? "ok" : "unavailable");
+    setAttr(refs.node.runtimeTile, "data-on-battery", view.workMode.state === "battery" ? "true" : "false");
     toggleHidden(refs.node.runtimeClock, !runtimeClockOk);
     toggleHidden(refs.node.runtimeEmpty, runtimeClockOk);
     if (runtimeClockOk) {

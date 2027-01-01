@@ -32,7 +32,7 @@ function states(values) {
 }
 
 // Registration, version and pure formatting contracts.
-ok(I.VERSION === pkg.version && I.VERSION === "3.3.2", "runtime version matches package version");
+ok(I.VERSION === pkg.version && I.VERSION === "3.3.3", "runtime version matches package version");
 ok(I.CARD_TYPE === "powerwalker-ups-card" && I.OFFICIAL_MODEL === "PowerWalker VFI 1500 ICT IoT", "custom card type and supported model are preserved");
 ok(I.GAUGE_TICKS === 24, "load gauge keeps 24 ticks");
 ok(I.normalizeLanguage({ locale: { language: "pl-PL" } }) === "pl" && I.normalizeLanguage({ language: "de" }) === "en", "language normalization");
@@ -171,5 +171,98 @@ ok(/gap:\s*var\(--pw-gap\);/.test(cssRule(".pw-content")), "card groups consume 
 ok(!/clamp\(8px,\s*2\.2cqw,\s*12px\)/.test(embeddedCss), "no width-dependent override remains on tile spacing");
 const tileBaseRule = embeddedCss.match(/\.pw-load-tile,\s*\.pw-battery-tile,\s*\.pw-runtime-tile,\s*\.pw-metric-tile\s*\{([^}]*)\}/);
 ok(!!tileBaseRule && /\bmargin:\s*0;/.test(tileBaseRule[1]), "tile components add no independent outer margins");
+
+// Visual regression contracts: battery health pill, conditional runtime highlight and battery meter wave.
+const sourceCode = fs.readFileSync(path.join(root, "src", "powerwalker-ups-card.js"), "utf8");
+const rule = cssRule;
+const withStates = (baseHass, values) => ({ ...baseHass, states: { ...baseHass.states, ...states(values) } });
+
+// Battery test result: existing tone mapping is unchanged, while presentation gets its own status model.
+const plView = I.computeViewModel(liveHass, liveConfig, "pl");
+ok(plView.batteryTest.tone === "ok" && plView.batteryHealth.tone === "ok" && plView.batteryHealth.label === "Bateria OK", "passing battery test maps to the green Bateria OK status");
+ok(view.batteryHealth.tone === "ok" && view.batteryHealth.label === "Battery OK", "battery health status is localised to English");
+for (const raw of ["no_failure", "ok"]) {
+  const okRaw = I.computeViewModel(withStates(liveHass, { "sensor.powerwalker_ups_battery_test_result": [raw] }), liveConfig, "pl");
+  ok(okRaw.batteryTest.tone === "ok" && okRaw.batteryHealth.tone === "ok" && okRaw.batteryHealth.label === "Bateria OK", `positive battery test register ${raw} shows Bateria OK`);
+}
+for (const raw of ["failure_or_warning", "failure", "failed"]) {
+  const failed = I.computeViewModel(withStates(liveHass, { "sensor.powerwalker_ups_battery_test_result": [raw] }), liveConfig, "pl");
+  ok(failed.batteryTest.tone === "danger" && failed.batteryHealth.tone === "danger" && failed.batteryHealth.label === "Bateria: błąd", `failed battery test register ${raw} shows a failure status and never Bateria OK`);
+  ok(!/OK/.test(failed.batteryHealth.label), "failed battery test never announces OK");
+}
+for (const raw of ["idle", "processing", "reserve", "test_cancel"]) {
+  const neutral = I.computeViewModel(withStates(liveHass, { "sensor.powerwalker_ups_battery_test_result": [raw] }), liveConfig, "pl");
+  ok(neutral.batteryTest.tone === "neutral" && neutral.batteryHealth.tone === "neutral" && !/OK/.test(neutral.batteryHealth.label), `neutral battery test register ${raw} keeps a non-confirming status`);
+}
+const unknownTest = I.computeViewModel(withStates(liveHass, { "sensor.powerwalker_ups_battery_test_result": ["mystery"] }), liveConfig, "pl");
+ok(unknownTest.batteryTest.tone === "neutral" && unknownTest.batteryHealth.tone === "neutral" && !/OK/.test(unknownTest.batteryHealth.label), "unknown battery test state does not claim Bateria OK");
+const unavailableTest = I.computeViewModel(withStates(liveHass, { "sensor.powerwalker_ups_battery_test_result": ["unavailable"] }), liveConfig, "pl");
+ok(!unavailableTest.batteryTest.available && unavailableTest.batteryHealth.tone === "neutral" && unavailableTest.batteryHealth.label === "Bateria: brak danych", "unavailable battery test result shows neutral no-data status");
+const missingTestStates = { ...liveHass.states };
+delete missingTestStates["sensor.powerwalker_ups_battery_test_result"];
+const missingTest = I.computeViewModel({ ...liveHass, states: missingTestStates }, liveConfig, "pl");
+ok(!missingTest.batteryTest.available && missingTest.batteryHealth.tone === "neutral" && missingTest.batteryHealth.label === "Bateria: brak danych", "missing battery test entity shows neutral no-data status");
+ok(I.STRINGS["battery_health.ok"].pl === "Bateria OK" && I.STRINGS["battery_health.ok"].en === "Battery OK" && I.STRINGS["battery_health.danger"].pl === "Bateria: błąd" && I.STRINGS["battery_health.unavailable"].en === "Battery: no data", "battery health pill strings are complete in Polish and English");
+
+// Runtime highlight: driven by the existing operating-mode state only.
+const batteryHass = withStates(liveHass, { "sensor.powerwalker_ups_mode": ["battery"] });
+const batteryView = I.computeViewModel(batteryHass, liveConfig, "pl");
+ok(batteryView.workMode.state === "battery" && batteryView.workMode.tone === "danger", "battery operating mode is preserved in the view model");
+for (const mode of ["bypass", "battery_test", "eco", "power_on", "stand_by", "unknown"]) {
+  const modeView = I.computeViewModel(withStates(liveHass, { "sensor.powerwalker_ups_mode": [mode] }), liveConfig, "pl");
+  ok(modeView.workMode.state !== "battery", `operating mode ${mode} is not treated as battery operation`);
+}
+const unavailableMode = I.computeViewModel(withStates(liveHass, { "sensor.powerwalker_ups_mode": ["unavailable"] }), liveConfig, "pl");
+ok(unavailableMode.workMode.state === "", "unavailable operating mode cannot activate the runtime highlight");
+const missingModeStates = { ...liveHass.states };
+delete missingModeStates["sensor.powerwalker_ups_mode"];
+const missingMode = I.computeViewModel({ ...liveHass, states: missingModeStates }, liveConfig, "pl");
+ok(missingMode.workMode.state === "", "missing operating mode entity cannot activate the runtime highlight");
+const batteryWithCommWarning = I.computeViewModel(withStates(batteryHass, { "binary_sensor.powerwalker_ups_warning_communication_lost": ["on"] }), liveConfig, "pl");
+ok(batteryWithCommWarning.connection.tone === "danger" && batteryWithCommWarning.workMode.state === "battery", "runtime highlight follows the operating-mode reading, not the connection status");
+const runtimeBase = rule(".pw-runtime-tile");
+const runtimeActive = rule('.pw-runtime-tile[data-on-battery="true"]');
+ok(/--pw-runtime-ink:\s*var\(--pw-ink\)/.test(runtimeBase) && /background-color:\s*var\(--pw-surface-tile\)/.test(runtimeBase) && /background-image:\s*none/.test(runtimeBase) && /box-shadow:\s*var\(--pw-tile-shadow\)/.test(runtimeBase), "runtime tile defaults to the ordinary tile surface and ink");
+ok(/--pw-runtime-ink:\s*var\(--pw-active-ink\)/.test(runtimeActive) && /background-color:\s*var\(--pw-active-bg\)/.test(runtimeActive) && /background-image:\s*var\(--pw-active-gradient\)/.test(runtimeActive) && /box-shadow:\s*var\(--pw-active-shadow\)/.test(runtimeActive), "runtime tile restores the active Halcyon role only in battery mode");
+ok(rule(".pw-runtime-tile:hover:not(:disabled)") === "" && /\[data-on-battery="true"\]:hover/.test(embeddedCss), "active hover styling is scoped to battery mode");
+ok(/\[data-on-battery="true"\]:active/.test(embeddedCss), "active pressed styling is scoped to battery mode");
+ok(sourceCode.includes('setAttr(refs.node.runtimeTile, "data-on-battery", view.workMode.state === "battery" ? "true" : "false")'), "runtime DOM state is derived from workMode.state");
+ok(runtimeBase.includes("min-height: 96px") && /padding:\s*calc\(clamp\(8px, 8cqw, 11px\) \* var\(--halcyon-pad, 1\)\) calc\(clamp\(8px, 9cqw, 13px\) \* var\(--halcyon-pad, 1\)\)/.test(runtimeBase), "runtime tile geometry and padding remain unchanged");
+
+// Battery tile cleanup and genuine vertical centring.
+ok(!embeddedCss.includes("pw-battery-status") && !embeddedCss.includes("pw-status-dot") && !sourceCode.includes("batteryStatusBox") && !sourceCode.includes('_updateText("batteryStatus"'), "duplicated battery status description is removed from the battery tile DOM and styles");
+const batteryMainRule = [...embeddedCss.matchAll(/\.pw-battery-main\s*\{([^}]*)\}/g)].map((match) => match[1]).find((body) => /flex/.test(body)) || "";
+ok(/display:\s*flex/.test(batteryMainRule) && /align-items:\s*center/.test(batteryMainRule) && /flex:\s*1 1 auto/.test(batteryMainRule) && !/margin-top:\s*auto/.test(batteryMainRule), "battery reading is centred by a flexible middle row rather than auto margins");
+const batteryTileRule = rule(".pw-battery-tile");
+ok(/min-height:\s*152px/.test(batteryTileRule) && /padding:\s*calc\(clamp\(8px, 8cqw, 11px\) \* var\(--halcyon-pad, 1\)\) calc\(clamp\(8px, 9cqw, 13px\) \* var\(--halcyon-pad, 1\)\)/.test(batteryTileRule), "battery tile minimum height and padding remain unchanged");
+ok(/margin-top:\s*4px/.test(rule(".pw-battery-meter")), "battery meter keeps its original top spacing");
+ok(/font-size:\s*clamp\(calc\(var\(--pw-fs-xl\) \* 1\.55\), 27cqw, calc\(var\(--pw-fs-xl\) \* 2\.25\)\)/.test(rule(".pw-battery-value")), "battery percentage typography is unchanged");
+ok(/grid-template-columns:\s*repeat\(20, minmax\(0, 1fr\)\)/.test(rule(".pw-battery-segments")) && /aspect-ratio:\s*1 \/ 1/.test(rule(".pw-battery-segment")), "100-square meter geometry is unchanged");
+
+// Battery-test tile removal and compact header pill.
+ok(!sourceCode.includes("pw-test-result-tile") && !sourceCode.includes("pw-test-date") && !sourceCode.includes("refs.node.batteryTestDate") && !sourceCode.includes('_updateText("batteryTestDate"') && !embeddedCss.includes("pw-test-result-tile") && !embeddedCss.includes("pw-test-date"), "the full battery-test result tile and its DOM are removed while its result model remains intact");
+ok(sourceCode.includes('createElement("button", "pw-pill pw-battery-health")') && /append\(topRow, connection, workStatus, batteryHealth\)/.test(sourceCode), "battery health pill lives in the header top row beside connection and work status");
+ok(sourceCode.includes('this._registerRoleNode("battery_test_result", batteryHealth, batteryHealthText, true, null)'), "battery health pill keeps the logical battery_test_result role for configuration and more-info");
+ok(/\.pw-battery-details-grid\[data-reserve-test-slot="true"\]::after\s*\{\s*content:\s*"";\s*min-width:\s*0;\s*\}/.test(embeddedCss), "a visible battery test reserved slot preserves the remaining voltage tiles' track widths and metric scaling");
+ok(sourceCode.includes('setAttr(\n      refs.grids.battery,\n      "data-reserve-test-slot",\n      !batteryHealthHidden && batteryHealthSection === "battery" ? "true" : "false"\n    )'), "the reserved slot is disabled when the test tile was already hidden or moved out of the battery grid");
+ok(/--pw-error-dot:\s*var\(--error-color,\s*var\(--halcyon-red,\s*#c62828\)\)/.test(embeddedCss), "failed battery test dot uses the standard error token with a local fallback");
+ok(/\.pw-battery-health\[data-tone="ok"\] \.pw-pill-dot/.test(embeddedCss) && /\.pw-battery-health\[data-tone="danger"\] \.pw-pill-dot \{ background: var\(--pw-error-dot\); \}/.test(embeddedCss), "battery health dot is green for confirmed success and error-coloured for failure");
+ok(/\.pw-battery-health \{ appearance: none; cursor: pointer; \}/.test(embeddedCss) && /\.pw-battery-health:disabled \{ cursor: default; \}/.test(embeddedCss), "battery health button adopts pill chrome without native button styling");
+const compatibilityConfig = I.normalizeConfig({ tile_display_modes: { battery_test_result: "always_hide" }, sections: { battery: false } });
+ok(I.TILE_IDS.includes("battery_test_result") && compatibilityConfig.tile_display_modes.battery_test_result === "always_hide" && compatibilityConfig.sections.battery === false && compatibilityConfig.tile_layout.some((entry) => entry.id === "battery_test_result"), "legacy battery_test_result visibility, section and layout configuration remains accepted");
+ok(sourceCode.includes("const tileNode = refs.node[tile.ref || `${tile.id}Tile`];\n      if (!tileNode) continue;") && /toggleHidden\(\s*refs\.node\.batteryHealth,/.test(sourceCode), "configuration visibility still controls the pill while the logical tile has no grid node");
+
+// Battery wave: CSS-only left-to-right phase, row stagger, smooth loop and reduced-motion support.
+const batterySegmentRule = rule(".pw-battery-segment");
+ok(/filter:\s*brightness\(0\.9\)/.test(batterySegmentRule) && /animation:\s*pw-battery-wave 3\.2s linear infinite/.test(batterySegmentRule), "battery squares use the calm linear CSS brightness wave");
+ok(/animation-delay:\s*calc\(\(var\(--pw-wave-col, 0\) \* 0\.045s\) \+ \(var\(--pw-wave-row, 0\) \* 0\.16s\) - 3\.2s\)/.test(batterySegmentRule), "wave phase advances by column and staggers each row with negative delay for seamless start");
+ok(embeddedCss.includes(".pw-battery-segment:nth-child(20n+1) { --pw-wave-col: 0; }") && embeddedCss.includes(".pw-battery-segment:nth-child(20n+20) { --pw-wave-col: 19; }"), "all 20 columns receive increasing wave phase offsets");
+ok(/nth-child\(n\+21\):nth-child\(-n\+40\) \{ --pw-wave-row: 1; \}/.test(embeddedCss) && /nth-child\(n\+81\):nth-child\(-n\+100\) \{ --pw-wave-row: 4; \}/.test(embeddedCss), "all five rows participate with distinct time offsets");
+const waveKeyframes = (embeddedCss.match(/@keyframes pw-battery-wave \{([\s\S]*?)\n\}/) || [])[1] || "";
+ok(/0%, 38%, 62%, 100% \{ filter: brightness\(0\.9\); \}/.test(waveKeyframes) && /50% \{ filter: brightness\(1\.08\); \}/.test(waveKeyframes), "wave keyframes brighten and return to the same resting brightness without hue changes");
+ok(/\.pw-battery-tile\[data-state="unavailable"\] \.pw-battery-segment \{ filter: none; animation: none; \}/.test(embeddedCss), "unavailable battery data stays a static muted representation");
+const reducedMotionBlock = (embeddedCss.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/) || [])[1] || "";
+ok(/\.pw-battery-segment \{ filter: none !important; animation: none !important; \}/.test(reducedMotionBlock), "prefers-reduced-motion stops the wave and restores the original static colour");
+ok(!/pw-battery-wave[\s\S]*?(?:#[0-9a-f]{3,8}|rgb\(|hsl\()/i.test(waveKeyframes), "wave keyframes introduce no new colours");
 
 console.log(`OK PowerWalker UPS Card ${pkg.version}: ${assertions} functional assertions passed`);

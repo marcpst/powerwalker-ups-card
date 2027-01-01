@@ -7,7 +7,7 @@
 "use strict";
 
 const CARD_TYPE = "powerwalker-ups-card";
-const CARD_VERSION = "3.3.2";
+const CARD_VERSION = "3.3.3";
 const UNKNOWN_VALUE = "—";
 const OFFICIAL_MODEL = "PowerWalker VFI 1500 ICT IoT";
 const COMMERCIAL_MODEL_NAMES = Object.freeze({ "RT 1.5K": OFFICIAL_MODEL });
@@ -644,6 +644,10 @@ const STRINGS = {
   "battery_test_result.failure_or_warning": { pl: "Błąd lub ostrzeżenie", en: "Failure or warning" },
   "battery_test_result.reserve": { pl: "Rezerwa", en: "Reserve" },
   "battery_test_result.test_cancel": { pl: "Test anulowany", en: "Test cancelled" },
+  "battery_health.ok": { pl: "Bateria OK", en: "Battery OK" },
+  "battery_health.danger": { pl: "Bateria: błąd", en: "Battery fault" },
+  "battery_health.unavailable": { pl: "Bateria: brak danych", en: "Battery: no data" },
+  "battery_health.status": { pl: "Bateria: {status}", en: "Battery: {status}" },
   "abm_status.charge": { pl: "Ładowanie", en: "Charge" },
   "abm_status.float": { pl: "Podtrzymanie", en: "Float" },
   "abm_status.rest": { pl: "Spoczynek", en: "Rest" },
@@ -1756,6 +1760,16 @@ function computeViewModel(hass, config, lang) {
     text: batteryTestInfo.text,
     dateText: batteryTestDateText(batteryTestInfo.stateObj),
   };
+  let batteryHealth = { tone: "neutral", label: t(lang, "battery_health.unavailable") };
+  if (batteryTestInfo.available) {
+    if (batteryTestTone === "ok") batteryHealth = { tone: "ok", label: t(lang, "battery_health.ok") };
+    else if (batteryTestTone === "danger") batteryHealth = { tone: "danger", label: t(lang, "battery_health.danger") };
+    else if (hasString(lang, `battery_test_result.${batteryTestRaw}`)) {
+      batteryHealth = { tone: "neutral", label: t(lang, "battery_health.status", { status: t(lang, `battery_test_result.${batteryTestRaw}`) }) };
+    } else if (batteryTestInfo.text && batteryTestInfo.text !== UNKNOWN_VALUE) {
+      batteryHealth = { tone: "neutral", label: t(lang, "battery_health.status", { status: batteryTestInfo.text }) };
+    }
+  }
 
   const runtimeSecs = runtimeSeconds(roleData.battery_runtime.stateObj);
   const runtimeParts = formatDurationParts(runtimeSecs, lang);
@@ -1961,6 +1975,7 @@ function computeViewModel(hass, config, lang) {
     workMode,
     battery,
     batteryTest,
+    batteryHealth,
     runtime,
     load,
     voltage,
@@ -2268,15 +2283,12 @@ class PowerWalkerUpsCard extends HTMLElement {
 
   _makeRoleTile(role, icon, opts = {}) {
     const wide = Boolean(opts.wide);
-    const testResult = Boolean(opts.testResult);
-    const className = `pw-tile pw-metric-tile${wide ? " pw-tile-wide" : ""}${testResult ? " pw-test-result-tile" : ""}`;
+    const className = `pw-tile pw-metric-tile${wide ? " pw-tile-wide" : ""}`;
     const button = createElement("button", className);
     button.setAttribute("type", "button");
     button.setAttribute("data-role", role);
     const head = createElement("span", "pw-tile-head");
-    const nameEl = createElement("span", "pw-tile-name", testResult
-      ? t(this._language || "en", "label.battery_test_result_tile")
-      : displayRoleLabel(this._language || "en", role, 1));
+    const nameEl = createElement("span", "pw-tile-name", displayRoleLabel(this._language || "en", role, 1));
     const iconEl = createIcon(icon, "pw-tile-icon");
     const iconWell = createElement("span", "pw-icon-well");
     append(iconWell, iconEl);
@@ -2287,14 +2299,6 @@ class PowerWalkerUpsCard extends HTMLElement {
     unitEl.setAttribute("hidden", "");
     append(reading, valueEl, unitEl);
     append(button, head, reading);
-    if (testResult) {
-      button.setAttribute("data-test-tone", "neutral");
-      const dateEl = createElement("span", "pw-test-date", "");
-      dateEl.setAttribute("hidden", "");
-      append(button, dateEl);
-      this._refs.node.batteryTestDate = dateEl;
-      this._refs.text.batteryTestDate = dateEl;
-    }
     button.addEventListener("click", this._onRoleClick);
     this._registerRoleNode(role, button, valueEl, true, unitEl);
     this._refs.tileLabels[role] = nameEl;
@@ -2619,15 +2623,30 @@ class PowerWalkerUpsCard extends HTMLElement {
     workDot.setAttribute("aria-hidden", "true");
     const workText = createElement("span", "pw-work-text", t(lang, "status.unknown"));
     append(workStatus, workDot, workText);
-    append(topRow, connection, workStatus);
+    const batteryHealth = createElement("button", "pw-pill pw-battery-health");
+    batteryHealth.setAttribute("type", "button");
+    batteryHealth.setAttribute("data-role", "battery_test_result");
+    batteryHealth.setAttribute("data-tone", "neutral");
+    batteryHealth.setAttribute("aria-live", "polite");
+    batteryHealth.disabled = true;
+    const batteryHealthDot = createElement("span", "pw-pill-dot pw-battery-health-dot");
+    batteryHealthDot.setAttribute("aria-hidden", "true");
+    const batteryHealthText = createElement("span", "pw-battery-health-text", t(lang, "battery_health.unavailable"));
+    append(batteryHealth, batteryHealthDot, batteryHealthText);
+    batteryHealth.addEventListener("click", this._onRoleClick);
+    this._registerRoleNode("battery_test_result", batteryHealth, batteryHealthText, true, null);
+    append(topRow, connection, workStatus, batteryHealth);
     append(root, topRow);
     this._refs.node.topRow = topRow;
     this._refs.node.connection = connection;
     this._refs.node.connDot = connDot;
     this._refs.node.workStatus = workStatus;
     this._refs.node.workDot = workDot;
+    this._refs.node.batteryHealth = batteryHealth;
+    this._refs.node.batteryHealthDot = batteryHealthDot;
     this._refs.text.connection = connText;
     this._refs.text.workStatus = workText;
+    this._refs.text.batteryHealth = batteryHealthText;
 
     /* Readable empty state when no own entities are configured */
     const setup = createElement("div", "pw-state pw-setup");
@@ -2730,25 +2749,21 @@ class PowerWalkerUpsCard extends HTMLElement {
     const batteryValue = createElement("span", "pw-battery-value", UNKNOWN_VALUE);
     const batteryUnit = createElement("span", "pw-battery-unit", "%");
     append(batteryReading, batteryValue, batteryUnit);
-    const batteryStatusBox = createElement("span", "pw-battery-status");
-    const batteryStatusText = createElement("span", "pw-battery-status-text", UNKNOWN_VALUE);
-    append(batteryStatusBox, createElement("span", "pw-status-dot"), batteryStatusText);
-    append(batteryMain, batteryReading, batteryStatusBox);
+    append(batteryMain, batteryReading);
     append(batteryTile, batteryHead, batteryMain, batteryMeter);
     batteryTile.addEventListener("click", this._onRoleClick);
     this._registerRoleNode("battery_level", batteryTile, batteryValue, true, batteryUnit);
     this._refs.node.batteryTile = batteryTile;
     this._refs.node.batteryMeter = batteryMeter;
     this._refs.node.batterySegments = batterySegments;
-    this._refs.node.batteryStatusBox = batteryStatusBox;
     this._refs.text.batteryValue = batteryValue;
     this._refs.text.batteryUnit = batteryUnit;
-    this._refs.text.batteryStatus = batteryStatusText;
 
     /* Runtime tile: digital HH:MM:SS with h / min / s centered under their digits */
     const runtimeTile = createElement("button", "pw-runtime-tile");
     runtimeTile.setAttribute("type", "button");
     runtimeTile.setAttribute("data-role", "battery_runtime");
+    runtimeTile.setAttribute("data-on-battery", "false");
     const runtimeHead = createElement("span", "pw-tile-head");
     append(runtimeHead, createIcon("mdi:timer-outline", "pw-tile-icon"), createElement("span", "pw-tile-name", t(lang, "label.battery_runtime")));
     const runtimeClock = createElement("span", "pw-runtime-clock");
@@ -2849,7 +2864,6 @@ class PowerWalkerUpsCard extends HTMLElement {
     batteryDetailsGrid.setAttribute("data-layout-group", "battery");
     append(
       batteryDetailsGrid,
-      this._makeRoleTile("battery_test_result", "mdi:battery-check", { testResult: true }),
       this._makeRoleTile("battery_voltage_positive", "mdi:battery-plus"),
       this._makeRoleTile("battery_voltage_negative", "mdi:battery-minus")
     );
@@ -2987,18 +3001,22 @@ class PowerWalkerUpsCard extends HTMLElement {
     setAttr(refs.node.workStatus, "data-tone", view.workMode.tone);
     this._updateText("workStatus", view.workMode.label);
     setAttr(refs.node.workStatus, "aria-label", t(lang, "hero.mode", { value: view.workMode.label }));
+    setAttr(refs.node.batteryHealth, "data-tone", view.batteryHealth.tone);
+    this._updateText("batteryHealth", view.batteryHealth.label);
 
     this._applyTileLayout();
     toggleHidden(refs.node.setup, !view.noEntities);
     toggleHidden(refs.node.content, view.noEntities);
     if (view.noEntities) {
       toggleHidden(refs.node.alerts, true);
+      setButtonEnabled(refs.node.batteryHealth, false);
       return;
     }
 
     const layout = this._config.tile_layout;
     for (const tile of TILE_DEFINITIONS) {
       const tileNode = refs.node[tile.ref || `${tile.id}Tile`];
+      if (!tileNode) continue;
       const assigned = layout.find((record) => record.id === tile.id);
       const section = assigned ? assigned.section : tile.section;
       const display = view.tileDisplay[tile.id] || { mode: "auto", support: "unknown", evidence: "", effectiveVisible: true, forcedUnavailable: false };
@@ -3017,6 +3035,19 @@ class PowerWalkerUpsCard extends HTMLElement {
       );
       toggleHidden(refs.sections[section], explicitlyHidden || !hasVisibleTiles);
     }
+    const batteryHealthRecord = tileLayoutMap(layout).battery_test_result;
+    const batteryHealthSection = batteryHealthRecord ? batteryHealthRecord.section : TILE_BY_ID.battery_test_result.section;
+    const batteryHealthDisplay = view.tileDisplay.battery_test_result;
+    const batteryHealthHidden = Boolean(
+      (batteryHealthDisplay && !batteryHealthDisplay.effectiveVisible) ||
+      (this._config.sections && this._config.sections[batteryHealthSection] === false)
+    );
+    toggleHidden(refs.node.batteryHealth, batteryHealthHidden);
+    setAttr(
+      refs.grids.battery,
+      "data-reserve-test-slot",
+      !batteryHealthHidden && batteryHealthSection === "battery" ? "true" : "false"
+    );
 
     /* Alerts: shown only for real active warnings/errors; no success component */
     const activeSet = new Set(view.activeWarnings);
@@ -3065,14 +3096,6 @@ class PowerWalkerUpsCard extends HTMLElement {
       setAttr(entry.button, "aria-label", action);
     }
 
-    const batteryTestTile = refs.node.battery_test_resultTile;
-    if (batteryTestTile) {
-      setAttr(batteryTestTile, "data-test-tone", view.batteryTest.tone);
-      const dateText = view.batteryTest.dateText ? t(lang, "test.last_date", { date: view.batteryTest.dateText }) : "";
-      this._updateText("batteryTestDate", dateText);
-      toggleHidden(refs.node.batteryTestDate, !dateText);
-    }
-
     /* Load tile: 24-tick gauge and overload warning from real warning bits only */
     setAttr(refs.node.loadTile, "data-tone", view.load.tone);
     setAttr(refs.node.loadTile, "data-state", view.load.available ? "ok" : "unavailable");
@@ -3103,13 +3126,12 @@ class PowerWalkerUpsCard extends HTMLElement {
     this._updateText("batteryValue", batteryForcedUnavailable ? t(lang, "display.unavailable_label") : view.battery.valueText);
     this._updateText("batteryUnit", batteryForcedUnavailable ? "" : view.battery.unitText);
     toggleHidden(refs.text.batteryUnit, batteryForcedUnavailable || !view.battery.unitText);
-    this._updateText("batteryStatus", view.battery.statusDescription);
-    setAttr(refs.node.batteryStatusBox, "data-tone", view.battery.statusTone);
     setAttr(refs.node.batteryTile, "aria-label", t(lang, "aria.battery", { value: view.battery.available ? view.battery.text : readingReason(lang, view.roleData.battery_level.readingStatus) }));
 
     /* Runtime: HH:MM:SS or a dash, never a fabricated 00:00:00 */
     const runtimeClockOk = Boolean(view.runtime.clock && view.runtime.clock.available);
     setAttr(refs.node.runtimeTile, "data-state", runtimeClockOk ? "ok" : "unavailable");
+    setAttr(refs.node.runtimeTile, "data-on-battery", view.workMode.state === "battery" ? "true" : "false");
     toggleHidden(refs.node.runtimeClock, !runtimeClockOk);
     toggleHidden(refs.node.runtimeEmpty, runtimeClockOk);
     if (runtimeClockOk) {
