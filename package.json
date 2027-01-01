@@ -1,6 +1,6 @@
 {
   "name": "powerwalker-ups-card",
-  "version": "3.3.0",
+  "version": "3.3.1",
   "private": true,
   "description": "Independent read-only PowerWalker UPS Lovelace card for Home Assistant with optional Halcyon visual styling",
   "license": "MIT",

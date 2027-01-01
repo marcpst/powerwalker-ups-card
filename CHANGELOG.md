@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.3.1 — 2027-01-01
+
+### Unified external tile spacing
+
+- Added two semantic spacing roles on the card host: `--pw-tile-gap: calc(10px * var(--halcyon-gap, 1))` for tile grids and `--pw-group-gap: calc(14px * var(--halcyon-gap, 1))` for separate card groups. Both read Halcyon's gap scale first and keep a local factor `1` fallback for standard Home Assistant themes; no card logic detects or requires Halcyon.
+- `.pw-tile-grid` and `.pw-section` now consume `--pw-tile-gap`, and `.pw-content` consumes `--pw-group-gap`. The `.pw-tile-grid.pw-visual-grid` rule no longer overrides spacing with a viewport-fluid `clamp(8px, 2.2cqw, 12px)` value, so the main load/battery/runtime grid shares exactly the same horizontal and vertical tile gap as the electrical and battery-detail grids at every width.
+- Measured in Chromium at 360, 390, 640 and 1440 px: Halcyon Modern Dark/Light and default HA themes now use 10 px for the main visual grid (previously 8 / 8.536 / 12 / 12 px), while electrical and battery grids remain 10 px. Halcyon Minimal Light uses 14 px (previously 11.188 / 11.938 / 16.797 px for the visual grid), Tactile Dark uses 11.5 px (previously 9.188 / 9.813 / 13.797 px). Separate group gaps remain 14 / 16.1 / 19.6 px respectively and the existing header hierarchy is unchanged.
+- Tile padding, typography, colours, radii, icons, internal component spacing, tile layout rules, runtime calculations, entity discovery, history, diagnostics, editor and read-only behaviour remain unchanged. As a direct result of the wider two-column grid gap, the fluid load and battery columns redistribute by about 1 px at affected widths; no fixed tile size rule was changed.
+- Extended the compact functional Node suite with eight CSS-contract regression assertions (now 50 total) covering the shared roles, Halcyon fallbacks, absence of a visual-grid gap override and zero outer tile margins.
+
 ## 3.3.0 — 2026-12-30
 
 ### Visual architecture and optional Halcyon integration

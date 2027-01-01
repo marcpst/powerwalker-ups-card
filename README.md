@@ -36,12 +36,12 @@ Marketplace/HACS installs the repository's single `dist/powerwalker-ups-card.js`
 
 1. Download `powerwalker-ups-card.js` from the [latest GitHub Release](https://github.com/marcpst/powerwalker-ups-card/releases/latest). The attached asset is the built `dist/powerwalker-ups-card.js` file.
 2. Copy it to `/config/www/powerwalker-ups-card/powerwalker-ups-card.js`.
-3. Open **Settings → Dashboards → Resources → Add resource**, enter `/local/powerwalker-ups-card/powerwalker-ups-card.js?v=3.3.0`, and choose **JavaScript module**.
+3. Open **Settings → Dashboards → Resources → Add resource**, enter `/local/powerwalker-ups-card/powerwalker-ups-card.js?v=3.3.1`, and choose **JavaScript module**.
 4. Reload the browser and add the card to a dashboard.
 
 ### Updating
 
-Update through the same channel you used to install. For a manual installation, replace `powerwalker-ups-card.js` with the asset from the new release, change the resource query from `?v=3.3.0` to the new version (for example `?v=3.3.1`), and hard-refresh the browser so it does not keep a cached module. Existing card configuration does not need to be rewritten.
+Update through the same channel you used to install. For a manual installation, replace `powerwalker-ups-card.js` with the asset from the new release, change the resource query from `?v=3.3.1` to the new version (for example `?v=3.3.2`), and hard-refresh the browser so it does not keep a cached module. Existing card configuration does not need to be rewritten.
 
 ## Configuration
 
@@ -101,6 +101,7 @@ tile_display_modes:
 
 ## Compatibility and architecture
 
+- **Version 3.3.1** unifies external tile spacing: every tile grid (main load/battery/runtime, electrical readings and battery details) uses the same Halcyon-scaled tile gap, while distinct card groups keep their wider group gap. No functional, configuration, entity, integration or control changes are included.
 - **Version 3.3.0** is a visual architecture and packaging refactor. Card functionality, entity roles, device discovery, read-only behaviour, Recorder history aggregation and configuration options are unchanged from 3.2.1. No changes were made to the companion integration, backend, Modbus communication, UPS controls or Home Assistant services.
 - The existing public custom elements `powerwalker-ups-card` and `powerwalker-ups-card-editor` and the `custom:powerwalker-ups-card` configuration type are preserved. Existing YAML remains valid; there is no configuration schema bump.
 - The visual layer uses one shared set of semantic roles for typography, geometry, surfaces, ink, elevation and active state. Native Halcyon tokens are read first when available, then Home Assistant tokens, then local fallbacks. No card-owned colour palette competes with the active theme.
@@ -112,7 +113,7 @@ tile_display_modes:
 
 - **Missing entities or no UPS detected:** confirm the companion integration is loaded and its entities exist, or map the entities manually in the editor. Automatic discovery only considers devices from the `powerwalker_ups` integration; a selected device that disappears is not silently replaced by another UPS.
 - **Readings show Unavailable, Unknown or —:** inspect the source entity in Home Assistant and the integration connection/logs. The card keeps the layout and reports absence honestly; it does not repair backend data. Temporary unavailability does not auto-hide a tile, while `always_hide` hides it regardless of state.
-- **Card is not shown or the resource fails to load:** verify the JavaScript file is reachable at the resource URL (`/local/powerwalker-ups-card/powerwalker-ups-card.js?v=3.3.0` for manual installs), the resource type is **JavaScript module**, and the browser console has no 404 or syntax error. Users do not need Node.js or a local build; download the built release asset.
+- **Card is not shown or the resource fails to load:** verify the JavaScript file is reachable at the resource URL (`/local/powerwalker-ups-card/powerwalker-ups-card.js?v=3.3.1` for manual installs), the resource type is **JavaScript module**, and the browser console has no 404 or syntax error. Users do not need Node.js or a local build; download the built release asset.
 - **Old version still appears after updating:** remove duplicate resources, update the `?v=` cache-busting query after replacing a manual file (or update through Marketplace/HACS), then hard-refresh. A stale cached module can keep the previous version active.
 - **Card did not refresh after a Home Assistant restart or edit:** reload the browser page, confirm the dashboard resource points to one current file and check the source entity state. The card renders from Home Assistant state updates and Recorder responses.
 - **Appearance differs between dashboards or machines:** that is expected with different active themes, Halcyon profiles or light/dark modes. Halcyon changes typography, radii, spacing, shadows and active colours by design; standard Home Assistant uses its fonts/colours with local fallbacks. Missing web fonts may fall back to system fonts. These differences do not change behaviour.
