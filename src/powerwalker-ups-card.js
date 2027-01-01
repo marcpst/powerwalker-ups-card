@@ -7,7 +7,7 @@
 "use strict";
 
 const CARD_TYPE = "powerwalker-ups-card";
-const CARD_VERSION = "3.3.1";
+const CARD_VERSION = "3.3.2";
 const UNKNOWN_VALUE = "—";
 const OFFICIAL_MODEL = "PowerWalker VFI 1500 ICT IoT";
 const COMMERCIAL_MODEL_NAMES = Object.freeze({ "RT 1.5K": OFFICIAL_MODEL });

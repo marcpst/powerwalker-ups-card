@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.3.2 — 2027-01-01
+
+### One external 12 px gap token
+
+- Replaced the separate 10 px tile gap and 14 px group gap roles with one canonical `--pw-gap: calc(12px * var(--halcyon-gap, 1))` on the card host. `.pw-tile-grid`, `.pw-visual-grid`, `.pw-section` and `.pw-content` now all consume this token through container `gap`; no width-dependent or per-grid gap override remains.
+- Base value and `--halcyon-gap` fallback `1` match Power Outages. Tile padding, typography, radii, icons, functionality and configuration remain unchanged. Added an optional Chromium/Playwright regression (`tests/card-spacing-browser.py`) measuring actual DOM gaps across six themes, four widths and conditional states. Card version: `3.3.2`. No changes to functionality, configuration format, entity discovery, runtime calculations, history, diagnostics, editor, read-only behaviour or UPS controls.
+
 ## 3.3.1 — 2027-01-01
 
 ### Unified external tile spacing

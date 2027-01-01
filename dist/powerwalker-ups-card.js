@@ -7,7 +7,7 @@
 "use strict";
 
 const CARD_TYPE = "powerwalker-ups-card";
-const CARD_VERSION = "3.3.1";
+const CARD_VERSION = "3.3.2";
 const UNKNOWN_VALUE = "—";
 const OFFICIAL_MODEL = "PowerWalker VFI 1500 ICT IoT";
 const COMMERCIAL_MODEL_NAMES = Object.freeze({ "RT 1.5K": OFFICIAL_MODEL });
@@ -2060,10 +2060,8 @@ const STYLES = `/* PowerWalker UPS Card — semantic visual layer.
   --pw-tile-shadow: var(--halcyon-tile-shadow, none);
   --pw-well-shadow: var(--halcyon-well-shadow, var(--halcyon-tile-shadow, none));
 
-  /* External layout rhythm: every tile grid shares one Halcyon-scaled tile gap;
-     distinct card groups keep their own wider Halcyon-scaled separation. */
-  --pw-tile-gap: calc(10px * var(--halcyon-gap, 1));
-  --pw-group-gap: calc(14px * var(--halcyon-gap, 1));
+  /* One external tile rhythm for every grid, section and group. */
+  --pw-gap: calc(12px * var(--halcyon-gap, 1));
 
   /* Glass profile depth; the neutral fallback is fully opaque. */
   --pw-glass-depth: max(0, calc(var(--halcyon-blur, 1) - 1));
@@ -2223,13 +2221,13 @@ ha-card.pw-card {
 .pw-content {
   display: flex;
   flex-direction: column;
-  gap: var(--pw-group-gap);
+  gap: var(--pw-gap);
   min-width: 0;
 }
 .pw-section {
   display: flex;
   flex-direction: column;
-  gap: var(--pw-tile-gap);
+  gap: var(--pw-gap);
   min-width: 0;
 }
 
@@ -2629,7 +2627,7 @@ ha-card.pw-card {
 .pw-tile-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
-  gap: var(--pw-tile-gap);
+  gap: var(--pw-gap);
   align-items: stretch;
   min-width: 0;
 }

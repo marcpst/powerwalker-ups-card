@@ -32,7 +32,7 @@ function states(values) {
 }
 
 // Registration, version and pure formatting contracts.
-ok(I.VERSION === pkg.version && I.VERSION === "3.3.1", "runtime version matches package version");
+ok(I.VERSION === pkg.version && I.VERSION === "3.3.2", "runtime version matches package version");
 ok(I.CARD_TYPE === "powerwalker-ups-card" && I.OFFICIAL_MODEL === "PowerWalker VFI 1500 ICT IoT", "custom card type and supported model are preserved");
 ok(I.GAUGE_TICKS === 24, "load gauge keeps 24 ticks");
 ok(I.normalizeLanguage({ locale: { language: "pl-PL" } }) === "pl" && I.normalizeLanguage({ language: "de" }) === "en", "language normalization");
@@ -155,20 +155,20 @@ const curve = I.buildTemperatureSparkline(continuous);
 ok(curve.points === 3 && curve.segments === 1 && curve.line.includes("M") && curve.area.includes("Z"), "historical samples produce a time-shaped chart and filled area");
 ok(I.aggregateTemperatureHistory([...parsed, { s: "not-a-number", lu: start + 12 * 60_000 }]).length === 2, "invalid readings never become fabricated values");
 
-// External spacing contract: container-owned Halcyon-scaled tile and group gaps.
+// External spacing contract: one container-owned Halcyon-scaled 12 px tile gap.
 const embeddedCss = (code.match(/const STYLES = `([\s\S]*?)`;/) || [])[1] || "";
-ok(/--pw-tile-gap:\s*calc\(10px \* var\(--halcyon-gap, 1\)\);/.test(embeddedCss), "shared tile-gap role uses the Halcyon gap scale with local fallback");
-ok(/--pw-group-gap:\s*calc\(14px \* var\(--halcyon-gap, 1\)\);/.test(embeddedCss), "distinct group-gap role uses the Halcyon gap scale with local fallback");
+ok(/--pw-gap:\s*calc\(12px \* var\(--halcyon-gap, 1\)\);/.test(embeddedCss), "shared tile-gap token uses the 12 px base and Halcyon gap scale with local fallback");
+ok(!/--pw-(?:tile|group)-gap/.test(embeddedCss), "separate tile/group gap tokens are removed");
 const cssRule = (selector) => {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = embeddedCss.match(new RegExp(escaped + "\\s*\\{([^}]*)\\}"));
   return match ? match[1] : "";
 };
-ok(/gap:\s*var\(--pw-tile-gap\);/.test(cssRule(".pw-tile-grid")), "all tile grids consume the shared tile-gap role");
-ok(!/\bgap\s*:/.test(cssRule(".pw-tile-grid.pw-visual-grid")), "visual grid does not override the shared tile-gap role");
-ok(/gap:\s*var\(--pw-tile-gap\);/.test(cssRule(".pw-section")), "tile sections consume the shared tile-gap role");
-ok(/gap:\s*var\(--pw-group-gap\);/.test(cssRule(".pw-content")), "card groups consume the group-gap role");
-ok(!/clamp\(8px,\s*2\.2cqw,\s*12px\)/.test(embeddedCss), "no viewport-fluid override remains on visual-grid tile spacing");
+ok(/gap:\s*var\(--pw-gap\);/.test(cssRule(".pw-tile-grid")), "all tile grids consume the shared gap token");
+ok(!/\bgap\s*:/.test(cssRule(".pw-tile-grid.pw-visual-grid")), "visual grid does not override the shared gap token");
+ok(/gap:\s*var\(--pw-gap\);/.test(cssRule(".pw-section")), "tile sections consume the shared gap token");
+ok(/gap:\s*var\(--pw-gap\);/.test(cssRule(".pw-content")), "card groups consume the shared gap token");
+ok(!/clamp\(8px,\s*2\.2cqw,\s*12px\)/.test(embeddedCss), "no width-dependent override remains on tile spacing");
 const tileBaseRule = embeddedCss.match(/\.pw-load-tile,\s*\.pw-battery-tile,\s*\.pw-runtime-tile,\s*\.pw-metric-tile\s*\{([^}]*)\}/);
 ok(!!tileBaseRule && /\bmargin:\s*0;/.test(tileBaseRule[1]), "tile components add no independent outer margins");
 
